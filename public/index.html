@@ -3,75 +3,113 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Haste Casino · Poker with friends</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%23ffd23f' d='M13 2 4 14h6l-1 8 9-12h-6z'/></svg>">
+<title>Haste Casino · Card games with friends</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%23e9b44c' d='M13 2 4 14h6l-1 8 9-12h-6z'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;900&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body class="lobby">
   <div class="bg-glow"></div>
-  <div class="float-cards" aria-hidden="true">
-    <div class="fc fc1"><b>A</b><i>♠</i></div>
-    <div class="fc fc2 red"><b>K</b><i>♥</i></div>
-    <div class="fc fc3 back"></div>
-    <div class="fc fc4 red"><b>Q</b><i>♦</i></div>
-    <div class="fc fc5"><b>J</b><i>♣</i></div>
-    <div class="fc fc6 back"></div>
-  </div>
+  <div class="embers" aria-hidden="true"></div>
 
   <main class="hero">
     <div class="logo big">
       <svg viewBox="0 0 24 24" class="bolt"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>
       <span>HASTE<em>CASINO</em></span>
     </div>
-    <p class="tag">Private No-Limit Hold'em with your friends.<br>Make a table, send the link, and you're playing in seconds.</p>
+    <p class="tag">Enter the arena. Poker, Lucky 9, Blackjack and Baccarat with your friends.<br>Climb the ranks from Recruit to Eternal.</p>
+
+    <h2 class="section-title">Choose your game</h2>
+    <div class="game-pick" id="gamePick">
+      <button class="gp on" data-g="holdem"><div class="gp-art art-holdem"><span>♠</span></div><b>Texas Hold'em</b><small>Players vs players · 2–9</small></button>
+      <button class="gp" data-g="lucky9"><div class="gp-art art-lucky9"><span>9</span></div><b>Lucky 9</b><small>Closest to 9 beats the banker</small></button>
+      <button class="gp" data-g="blackjack"><div class="gp-art art-blackjack"><span>21</span></div><b>Blackjack</b><small>Beat the dealer without busting</small></button>
+      <button class="gp" data-g="baccarat"><div class="gp-art art-baccarat"><span>P·B</span></div><b>Baccarat</b><small>Bet Player, Banker or Tie</small></button>
+    </div>
 
     <div class="lobby-grid">
       <form id="create" class="glass">
         <h2>Host a table</h2>
         <label>Your name <input id="name" maxlength="16" required placeholder="e.g. Sam"></label>
-        <div class="row3">
+        <div class="row3" id="holdemFields">
           <label>Small blind <input id="sb" type="number" min="1" value="1"></label>
           <label>Big blind <input id="bb" type="number" min="1" value="2"></label>
           <label>Buy-in <input id="stack" type="number" min="1" value="200"></label>
         </div>
+        <div class="row3 hidden" id="bankFields">
+          <label>Min bet <input id="minBet" type="number" min="1" value="10"></label>
+          <label>Max bet <input id="maxBet" type="number" min="1" value="500"></label>
+          <label>Buy-in <input id="bankStack" type="number" min="1" value="1000"></label>
+        </div>
+        <label>Your dealer</label>
+        <div class="dealer-pick" id="dealerPick">
+          <button type="button" class="dp on" data-d="lyra"><div class="dp-art" id="artLyra"></div><span>Lyra</span></button>
+          <button type="button" class="dp" data-d="raprap"><div class="dp-art" id="artRaprap"></div><span>Raprap</span></button>
+        </div>
         <button class="btn primary wide shine" type="submit">⚡ Create table</button>
       </form>
 
-      <form id="joinForm" class="glass">
-        <h2>Join a table</h2>
-        <label>Invite link or code <input id="code" required placeholder="paste link here"></label>
-        <button class="btn wide" type="submit">Join</button>
-        <ul class="perks">
-          <li>🃏 Animated dealing, flips and chips</li>
-          <li>💬 Chat, emoji reactions and table talk</li>
-          <li>📒 Ledger to settle up after</li>
-          <li>📱 Works on phones too</li>
-        </ul>
-      </form>
+      <div class="glass side-col">
+        <form id="joinForm">
+          <h2>Join a table</h2>
+          <label>Invite link or code <input id="code" required placeholder="paste link here"></label>
+          <button class="btn wide" type="submit">Join</button>
+        </form>
+        <h2 style="margin-top:24px">🏆 Top players</h2>
+        <div id="top5" class="top5"><p class="note">No ranked games yet. Be the first!</p></div>
+        <a class="btn wide" href="/leaderboard" style="margin-top:10px">View full leaderboard</a>
+      </div>
     </div>
     <p class="hint">Play chips only. No real-money gambling.</p>
   </main>
+<script src="/dealer.js"></script>
 <script>
   const pid = localStorage.feltId || (localStorage.feltId = crypto.randomUUID());
-  const nameEl = document.getElementById('name');
-  nameEl.value = localStorage.feltName || '';
-  document.getElementById('create').onsubmit = async e => {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  $('name').value = localStorage.feltName || '';
+  $('artLyra').innerHTML = DEALER_ART.lyra;
+  $('artRaprap').innerHTML = DEALER_ART.raprap;
+
+  let game = localStorage.hasteLastGame || 'holdem';
+  let dealer = localStorage.hasteDealer || 'lyra';
+  function pick() {
+    document.querySelectorAll('.gp').forEach(b => b.classList.toggle('on', b.dataset.g === game));
+    document.querySelectorAll('.dp').forEach(b => b.classList.toggle('on', b.dataset.d === dealer));
+    $('holdemFields').classList.toggle('hidden', game !== 'holdem');
+    $('bankFields').classList.toggle('hidden', game === 'holdem');
+  }
+  $('gamePick').onclick = e => { const b = e.target.closest('.gp'); if (b) { game = b.dataset.g; pick(); } };
+  $('dealerPick').onclick = e => { const b = e.target.closest('.dp'); if (b) { dealer = b.dataset.d; pick(); } };
+  pick();
+
+  $('create').onsubmit = async e => {
     e.preventDefault();
-    localStorage.feltName = nameEl.value.trim();
+    localStorage.feltName = $('name').value.trim();
+    localStorage.hasteLastGame = game; localStorage.hasteDealer = dealer;
+    const body = game === 'holdem'
+      ? { sb: $('sb').value, bb: $('bb').value, startingStack: $('stack').value }
+      : { minBet: $('minBet').value, maxBet: $('maxBet').value, startingStack: $('bankStack').value };
     const r = await fetch('/api/create', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ hostId: pid, sb: sb.value, bb: bb.value, startingStack: stack.value })
+      body: JSON.stringify({ hostId: pid, type: game, dealer, ...body })
     });
     const { id } = await r.json();
     document.body.classList.add('leaving');
     setTimeout(() => location.href = '/game/' + id, 350);
   };
-  document.getElementById('joinForm').onsubmit = e => {
+  $('joinForm').onsubmit = e => {
     e.preventDefault();
-    const v = code.value.trim();
+    const v = $('code').value.trim();
     const id = (v.match(/game\/([\w-]+)/) || [, v])[1];
     location.href = '/game/' + encodeURIComponent(id);
   };
+  fetch('/api/leaderboard').then(r => r.json()).then(({ players }) => {
+    if (!players.length) return;
+    $('top5').innerHTML = players.slice(0, 5).map(p => `<div class="t5"><span class="pl">${p.place}</span>
+      <span class="medal-dot" style="background:${p.color}"></span><b>${esc(p.name)}</b><em>${esc(p.tier)} ${'★'.repeat(p.stars)}</em><span class="mmr">${p.mmr}</span></div>`).join('');
+  }).catch(() => {});
 </script>
 </body>
 </html>

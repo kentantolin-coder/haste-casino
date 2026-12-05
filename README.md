@@ -1,9 +1,22 @@
 # ⚡ Haste Casino
 
-Private No-Limit Texas Hold'em for you and your friends. Create a table, send the link, play.
+Private card games for you and your friends, in a fantasy arena style. Create a table, send the link, play.
 Play chips only. There is no real money anywhere in the app.
 
-## Features
+## Games
+- **Texas Hold'em**: 2–9 players against each other
+- **Lucky 9**: up to 7 players against the banker. Closest to 9 wins; a natural 9 pays 2:1
+- **Blackjack**: 6-deck shoe, dealer stands on soft 17, blackjack pays 3:2, double and split
+- **Baccarat**: bet Player, Banker (pays 0.95:1) or Tie (8:1), with a bead road
+
+## Dealers and ranks
+- The host picks the dealer: **Lyra** or **Raprap**. The dealer announces each round in a speech bubble.
+- Every round moves your MMR (starts at 1000, at most ±30 a round). Tiers run Recruit → Squire → Knight →
+  Warden → Champion → Warlord → Mythic → Eternal. The leaderboard is at `/leaderboard`.
+- Ranks are saved to `data/rankings.json` (or the `RANKINGS_FILE` path). Render's free plan has no persistent
+  disk, so ranks reset when the service restarts or redeploys. A paid plan with a disk keeps them: set `RANKINGS_FILE` to a path on the disk.
+
+## Hold'em features
 - 2–9 players per table with real-time sync (Socket.IO)
 - Full NLH rules: blinds, min-raise rules, short all-ins, side pots, split pots, heads-up button rules
 - Animated dealing, 3D card flips, chips flying to the pot and to the winner, winning-hand highlight
@@ -36,10 +49,13 @@ in memory, so a restart or redeploy clears them.
 ```bash
 npm test
 ```
-Runs the hand-evaluator tests, 200 random simulated tables that check no chips are created or lost, plus side-pot and spectator checks.
+Runs the hand-evaluator tests and 200 random simulated Hold'em tables that check no chips are created or lost. It also runs side-pot and spectator checks, random play for each house game, and payout tests with rigged decks.
 
 ## Files
 - `game.js`: poker engine (rules, betting, side pots; timers stored as deadlines and run by `tick()`)
 - `public/poker-eval.js`: hand evaluator
-- `server.js`: Express and Socket.IO server, rooms, host controls, timer loop
-- `public/`: lobby (`index.html`), table (`table.html`, `table.js`) and styles (`style.css`)
+- `lib/bank.js`: Lucky 9, Blackjack and Baccarat engine (player vs house)
+- `lib/rankings.js`: MMR, tiers and leaderboard
+- `server.js`: Express and Socket.IO server, rooms, host controls, timer loop, ranking
+- `public/`: lobby (`index.html`), poker table (`table.html`, `table.js`), house games (`casino.html`, `casino.js`),
+  shared client code (`common.js`), dealers (`dealer.js`), leaderboard and styles (`style.css`)

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leaderboard · Haste Casino</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%23e9b44c' d='M13 2 4 14h6l-1 8 9-12h-6z'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;900&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="lobby board-page">
+  <div class="bg-glow"></div>
+  <main class="hero wide">
+    <a class="logo" href="/"><svg viewBox="0 0 24 24" class="bolt"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg><span>HASTE<em>CASINO</em></span></a>
+    <h1 class="board-title">Hall of Champions</h1>
+    <p class="tag">Every round you play moves your rating. Win big against the table's stakes to climb.</p>
+    <div class="tiers" id="tiers"></div>
+    <div class="glass">
+      <table class="board" id="board">
+        <thead><tr><th>#</th><th>Player</th><th>Rank</th><th>MMR</th><th>Win %</th><th>Rounds</th><th>Net chips</th><th>Best win</th><th>Favourite</th></tr></thead>
+        <tbody><tr><td colspan="9" class="note">Loading…</td></tr></tbody>
+      </table>
+    </div>
+    <p class="hint">Rating starts at 1000. Each round moves it by up to ±30, based on the result measured in big blinds or minimum bets.</p>
+    <a class="btn primary" href="/">⚡ Back to the lobby</a>
+  </main>
+<script>
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmt = n => Number(n).toLocaleString();
+  const GAME = { holdem: "Hold'em", lucky9: 'Lucky 9', blackjack: 'Blackjack', baccarat: 'Baccarat' };
+  const shield = c => `<svg viewBox="0 0 24 26" width="26" height="28"><path d="M12 1 22 5v8c0 6-4.5 10.5-10 12C6.5 23.5 2 19 2 13V5z" fill="${c}" stroke="#0008" stroke-width="1.2"/><path d="M12 4.5 19 7.3v5.8c0 4.4-3.1 7.8-7 9-3.9-1.2-7-4.6-7-9V7.3z" fill="#0004"/><path d="M12 8l1.6 3.3 3.6.5-2.6 2.5.6 3.6L12 16.2l-3.2 1.7.6-3.6-2.6-2.5 3.6-.5z" fill="#fff" opacity=".92"/></svg>`;
+  fetch('/api/leaderboard').then(r => r.json()).then(({ players, tiers }) => {
+    document.getElementById('tiers').innerHTML = tiers.map(t => `<div class="tier">${shield(t.color)}<b>${t.name}</b><small>${t.min}+</small></div>`).join('');
+    const body = document.querySelector('#board tbody');
+    if (!players.length) { body.innerHTML = '<tr><td colspan="9" class="note">No ranked rounds yet. Go play!</td></tr>'; return; }
+    body.innerHTML = players.map(p => `<tr class="${p.place <= 3 ? 'top top' + p.place : ''}">
+      <td class="place">${p.place <= 3 ? ['🥇', '🥈', '🥉'][p.place - 1] : p.place}</td>
+      <td><b>${esc(p.name)}</b></td>
+      <td><span class="rank-cell">${shield(p.color)}<span style="color:${p.color}">${esc(p.tier)}</span> <i>${'★'.repeat(p.stars)}</i></span></td>
+      <td class="mmr">${fmt(p.mmr)}</td><td>${p.winRate}%</td><td>${fmt(p.rounds)}</td>
+      <td class="${p.net > 0 ? 'pos' : p.net < 0 ? 'neg' : ''}">${p.net > 0 ? '+' : ''}${fmt(p.net)}</td>
+      <td>${fmt(p.best)}</td><td>${GAME[p.favorite] || '–'}</td></tr>`).join('');
+  });
+</script>
+</body>
+</html>

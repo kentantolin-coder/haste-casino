@@ -6,47 +6,82 @@ const path = require('path');
 const crypto = require('crypto');
 const { Server } = require('socket.io');
 const { Game } = require('./game');
+const { BankTable, GAMES } = require('./lib/bank');
+const { Rankings, TIERS } = require('./lib/rankings');
 
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 const games = new Map();
 const lastActivity = new Map();
+const rankedRound = new Map();
+const rankings = new Rankings(process.env.RANKINGS_FILE || path.join(__dirname, 'data', 'rankings.json'));
 
 app.use(express.json({ limit: '20kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 const toInt = v => Math.floor(Number(v));
+const pos = (v, d) => { const n = toInt(v); return n > 0 && n < 1e7 ? n : d; };
 function cleanName(n) {
   return (String(n || '').replace(/[^\p{L}\p{N} _.\-]/gu, '').trim().slice(0, 16)) || 'Player';
 }
+const isBank = g => g instanceof BankTable;
 
 app.post('/api/create', (req, res) => {
-  const { hostId, sb, bb, startingStack } = req.body || {};
+  const { hostId, type = 'holdem', dealer } = req.body || {};
   if (typeof hostId !== 'string' || hostId.length < 8 || hostId.length > 64) return res.status(400).json({ error: 'bad host id' });
-  const pos = (v, d) => { const n = toInt(v); return n > 0 && n < 1e7 ? n : d; };
-  const s = pos(sb, 1), b = Math.max(pos(bb, 2), s);
   const id = crypto.randomBytes(8).toString('base64url');
-  games.set(id, new Game(id, hostId, { sb: s, bb: b, startingStack: pos(startingStack, b * 100) }));
+  let g;
+  if (type === 'holdem') {
+    const { sb, bb, startingStack } = req.body;
+    const s = pos(sb, 1), b = Math.max(pos(bb, 2), s);
+    g = new Game(id, hostId, { sb: s, bb: b, startingStack: pos(startingStack, b * 100), dealer });
+  } else if (GAMES[type]) {
+    const { minBet, maxBet, startingStack } = req.body;
+    const mb = pos(minBet, 10);
+    g = new BankTable(id, hostId, type, { minBet: mb, maxBet: Math.max(pos(maxBet, mb * 50), mb), startingStack: pos(startingStack, mb * 100), dealer });
+    g.say('Welcome! Take a seat and place your bets.');
+  } else return res.status(400).json({ error: 'unknown game' });
+  games.set(id, g);
   lastActivity.set(id, Date.now());
   res.json({ id });
 });
 
-app.get('/game/:id', (req, res) => res.sendFile(path.join(__dirname, 'public', 'table.html')));
+app.get('/api/leaderboard', (req, res) => res.json({ players: rankings.leaderboard(100), tiers: TIERS }));
+app.get('/api/rank/:id', (req, res) => res.json(rankings.badge(String(req.params.id))));
+app.get('/game/:id', (req, res) => {
+  const g = games.get(req.params.id);
+  res.sendFile(path.join(__dirname, 'public', g && isBank(g) ? 'casino.html' : 'table.html'));
+});
+app.get('/leaderboard', (req, res) => res.sendFile(path.join(__dirname, 'public', 'leaderboard.html')));
 app.get('/healthz', (req, res) => res.send('ok'));
 
+// Apply ranking changes once per settled round.
+function rank(g) {
+  if (!g.settled || rankedRound.get(g.id) === g.settled.id) return;
+  rankedRound.set(g.id, g.settled.id);
+  rankings.apply(g.id, g.type || 'holdem', g.settled);
+}
+
 function broadcast(g) {
+  rank(g);
   lastActivity.set(g.id, Date.now());
   const room = io.sockets.adapter.rooms.get(g.id);
   if (!room) return;
+  const lc = rankings.lastChanges.get(g.id) || null;
   for (const sid of room) {
     const sock = io.sockets.sockets.get(sid);
-    if (sock) sock.emit('state', g.viewFor(sock.data.playerId));
+    if (!sock) continue;
+    const v = g.viewFor(sock.data.playerId);
+    for (const s of v.seats) if (s) s.rank = rankings.badge(s.id);
+    v.myRank = rankings.badge(sock.data.playerId);
+    v.rankChanges = lc;
+    sock.emit('state', v);
   }
 }
 
-// Run due timers (turn clock, pause between streets/hands) for every table.
-setInterval(() => { for (const g of games.values()) if (g.tick()) broadcast(g); }, 250);
+// Run due timers (turn clocks, dealing, dealer draws, pauses) for every table.
+setInterval(() => { for (const g of games.values()) if (g.tick()) broadcast(g); }, 200);
 
 io.on('connection', socket => {
   let game = null;
@@ -79,12 +114,15 @@ io.on('connection', socket => {
   socket.on('stand', () => run(g => g.stand(pid())));
   socket.on('rebuy', amt => run(g => g.rebuy(pid(), amt)));
   socket.on('sitOut', val => run(g => { g.setSittingOut(pid(), val); }));
-  socket.on('show', () => run(g => { g.showCards(pid()); }));
+  socket.on('show', () => run(g => { if (!isBank(g)) g.showCards(pid()); }));
   socket.on('action', ({ action, amount } = {}) => run(g => {
     const p = g.players[pid()];
     if (p) p.missedTurns = 0;
-    return g.act(pid(), String(action), amount);
+    return isBank(g) ? g.act(pid(), String(action)) : g.act(pid(), String(action), amount);
   }));
+  // house games
+  socket.on('bet', amount => run(g => (isBank(g) ? g.bet(pid(), amount) : null)));
+  socket.on('ready', () => run(g => (isBank(g) ? g.setReady(pid()) : null)));
 
   socket.on('chat', msg => {
     if (!game || typeof msg !== 'string' || !msg.trim()) return;
@@ -105,10 +143,21 @@ io.on('connection', socket => {
   // ----- host controls -----
   socket.on('host:start', () => run(host(g => { g.start(); })));
   socket.on('host:pause', () => run(host(g => { g.pause(); })));
-  socket.on('host:settings', ({ sb, bb, turnTime } = {}) => run(host(g => {
-    if (toInt(sb) > 0 && toInt(bb) >= toInt(sb) && toInt(bb) < 1e7) { g.settings.sb = toInt(sb); g.settings.bb = toInt(bb); }
-    if (toInt(turnTime) >= 5 && toInt(turnTime) <= 300) g.settings.turnTime = toInt(turnTime);
-    g.addLog(`Host set blinds to ${g.settings.sb}/${g.settings.bb} (next hand)`);
+  socket.on('host:settings', (o = {}) => run(host(g => {
+    if (o.dealer === 'raprap' || o.dealer === 'lyra') {
+      if (g.settings.dealer !== o.dealer) { g.settings.dealer = o.dealer; g.say(o.dealer === 'raprap' ? 'Raprap here. Let’s play!' : 'Hi, I’m Lyra. Let’s play!'); }
+    }
+    const tt = toInt(o.turnTime);
+    if (tt >= 5 && tt <= 300) g.settings.turnTime = tt;
+    if (isBank(g)) {
+      const mn = toInt(o.minBet), mx = toInt(o.maxBet);
+      if (mn > 0 && mx >= mn && mx < 1e7) { g.settings.minBet = mn; g.settings.maxBet = mx; }
+      g.addLog(`Host set bets to ${g.settings.minBet}–${g.settings.maxBet}`);
+    } else {
+      const sb = toInt(o.sb), bb = toInt(o.bb);
+      if (sb > 0 && bb >= sb && bb < 1e7) { g.settings.sb = sb; g.settings.bb = bb; }
+      g.addLog(`Host set blinds to ${g.settings.sb}/${g.settings.bb} (next hand)`);
+    }
   })));
   socket.on('host:kick', seat => run(host(g => {
     const id = g.seats[toInt(seat)];
@@ -118,11 +167,12 @@ io.on('connection', socket => {
     const id = g.seats[toInt(seat)];
     const p = id && g.players[id];
     const n = toInt(stack);
-    if (!p || !(n >= 0) || n > 1e9 || (g.hand && p.inHand)) return 'Can only adjust stacks between hands';
+    const busy = isBank(g) ? p && g.inRound(p) : g.hand && p && p.inHand;
+    if (!p || !(n >= 0) || n > 1e9 || busy) return 'Can only adjust stacks between hands';
     g.addBuyIn(p, n - p.stack);
     g.addLog(`Host set ${p.name}'s stack to ${n}`);
     p.stack = n;
-    g.maybeStart();
+    if (!isBank(g)) g.maybeStart();
   })));
 
   socket.on('disconnect', () => {
@@ -137,7 +187,7 @@ io.on('connection', socket => {
 
 // Drop tables idle for 12 hours.
 setInterval(() => {
-  for (const [id, t] of lastActivity) if (Date.now() - t > 12 * 3600e3) { games.delete(id); lastActivity.delete(id); }
+  for (const [id, t] of lastActivity) if (Date.now() - t > 12 * 3600e3) { games.delete(id); lastActivity.delete(id); rankedRound.delete(id); rankings.lastChanges.delete(id); }
 }, 600e3);
 
 const PORT = process.env.PORT || 3000;

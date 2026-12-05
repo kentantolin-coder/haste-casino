@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Haste Casino · Table</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%23ffd23f' d='M13 2 4 14h6l-1 8 9-12h-6z'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;900&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body class="game">
@@ -12,10 +14,12 @@
     <a class="logo" href="/"><svg viewBox="0 0 24 24" class="bolt"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg><span>HASTE<em>CASINO</em></span></a>
     <div class="pill stakes" id="stakes"></div>
     <div class="pill dim" id="handNo"></div>
+    <a class="pill rank-pill" id="rankPill" href="/leaderboard" target="_blank" title="Your rank: open the leaderboard"></a>
     <div class="top-actions">
       <button class="btn ghost" id="copyLink">🔗 <span>Invite</span></button>
       <button class="btn ghost" id="ledgerBtn">📒 <span>Ledger</span></button>
-      <button class="btn ghost" id="themeBtn">🎨 <span>Table</span></button>
+      <a class="btn ghost" href="/leaderboard" target="_blank">🏆 <span>Ranks</span></a>
+      <button class="btn ghost" id="themeBtn">🎨 <span>Arena</span></button>
       <button class="btn ghost" id="soundBtn">🔊</button>
       <button class="btn ghost hidden" id="settingsBtn">⚙️ <span>Host</span></button>
       <button class="btn ghost hidden" id="sitOutBtn">Sit out</button>
@@ -28,6 +32,7 @@
     <div class="table" id="table">
       <div class="rail"></div>
       <div class="felt">
+        <div class="rune-ring"></div>
         <div class="felt-logo"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>HASTE</div>
         <div class="pot-area">
           <div class="pot" id="pot"><span class="chipstack" id="potChips"></span><span id="potAmt">0</span></div>
@@ -38,6 +43,7 @@
         <div class="result" id="result"></div>
       </div>
       <div class="deck-point" id="deckPoint"></div>
+      <div class="dealer-spot" id="dealerSpot"></div>
       <div id="seats"></div>
       <div class="dealer-btn hidden" id="dealerBtn">D</div>
       <div id="fx"></div>
@@ -83,6 +89,8 @@
   <div class="toast hidden" id="toast"></div>
 
 <script src="/socket.io/socket.io.js"></script>
+<script src="/common.js"></script>
+<script src="/dealer.js"></script>
 <script src="/table.js"></script>
 </body>
 </html>

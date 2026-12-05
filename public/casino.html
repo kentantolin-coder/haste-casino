@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Haste Casino</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%23e9b44c' d='M13 2 4 14h6l-1 8 9-12h-6z'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;900&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="game casino-page">
+  <header class="topbar">
+    <a class="logo" href="/"><svg viewBox="0 0 24 24" class="bolt"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg><span>HASTE<em>CASINO</em></span></a>
+    <div class="pill stakes" id="stakes"></div>
+    <div class="pill dim" id="handNo"></div>
+    <a class="pill rank-pill" id="rankPill" href="/leaderboard" target="_blank" title="Your rank: open the leaderboard"></a>
+    <div class="top-actions">
+      <button class="btn ghost" id="copyLink">🔗 <span>Invite</span></button>
+      <button class="btn ghost" id="ledgerBtn">📒 <span>Ledger</span></button>
+      <a class="btn ghost" href="/leaderboard" target="_blank">🏆 <span>Ranks</span></a>
+      <button class="btn ghost" id="themeBtn">🎨 <span>Arena</span></button>
+      <button class="btn ghost" id="soundBtn">🔊</button>
+      <button class="btn ghost hidden" id="settingsBtn">⚙️ <span>Host</span></button>
+      <button class="btn ghost hidden" id="sitOutBtn">Sit out</button>
+      <button class="btn ghost hidden" id="rebuyBtn">＋ <span>Chips</span></button>
+      <button class="btn ghost hidden" id="standBtn">Leave seat</button>
+    </div>
+  </header>
+
+  <section class="stage">
+    <div class="table casino" id="table">
+      <div class="rail"></div>
+      <div class="felt">
+        <div class="felt-print" id="feltPrint"></div>
+        <div class="rune-ring"></div>
+      </div>
+      <div class="dealer-spot" id="dealerSpot"></div>
+      <div class="shoe" id="shoe"><i></i><i></i><i></i></div>
+      <div class="tray" id="tray"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="house-hand" id="dealerHand"><div class="cards"></div><div class="hval hidden"></div></div>
+      <div class="bacc-hand hidden" id="baccPlayer"><div class="bacc-label">PLAYER</div><div class="cards"></div><div class="hval hidden"></div></div>
+      <div class="bacc-hand hidden" id="baccBanker"><div class="bacc-label">BANKER</div><div class="cards"></div><div class="hval hidden"></div></div>
+      <div class="road hidden" id="road"></div>
+      <div id="seats"></div>
+      <div id="fx"></div>
+    </div>
+    <div class="banner hidden" id="banner"></div>
+  </section>
+
+  <aside class="side">
+    <div class="tabs"><button class="tab active" data-tab="chat">Chat</button><button class="tab" data-tab="log">Log</button></div>
+    <div class="panel" id="chatPanel"><div class="msgs" id="chat"></div>
+      <div class="reacts" id="reacts"></div>
+      <form id="chatForm"><input id="chatInput" placeholder="Talk some trash…" maxlength="300" autocomplete="off"></form></div>
+    <div class="panel hidden" id="logPanel"><div class="msgs" id="log"></div></div>
+  </aside>
+
+  <section class="dock" id="dock">
+    <div class="dock-inner hidden" id="betDock">
+      <div class="spots hidden" id="spots">
+        <button class="spot" data-spot="player"><span>PLAYER</span><small>pays 1:1</small><b data-amt="player">0</b></button>
+        <button class="spot" data-spot="tie"><span>TIE</span><small>pays 8:1</small><b data-amt="tie">0</b></button>
+        <button class="spot" data-spot="banker"><span>BANKER</span><small>pays 0.95:1</small><b data-amt="banker">0</b></button>
+      </div>
+      <div class="bet-total" id="betTotal"></div>
+      <div class="chip-row" id="chipRow"></div>
+      <div class="btn-row">
+        <button class="btn act fold" id="clearBet"><span>Clear</span></button>
+        <button class="btn act call" id="rebetBtn"><span>Rebet</span></button>
+        <button class="btn act raise" id="readyBtn"><span>⚡ Deal</span><kbd>Space</kbd></button>
+      </div>
+    </div>
+    <div class="dock-inner hidden" id="actDock">
+      <div class="odds" id="actInfo"></div>
+      <div class="btn-row" id="actBtns"></div>
+    </div>
+    <div class="dock-inner idle" id="idle"></div>
+  </section>
+
+  <div class="modal hidden" id="modal"><div class="modal-card" id="modalCard"></div></div>
+  <div class="toast hidden" id="toast"></div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="/common.js"></script>
+<script src="/dealer.js"></script>
+<script src="/casino.js"></script>
+</body>
+</html>

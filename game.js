@@ -22,7 +22,7 @@ class Game {
   constructor(id, hostId, opts = {}) {
     this.id = id;
     this.hostId = hostId;
-    this.settings = { sb: opts.sb || 1, bb: opts.bb || 2, startingStack: opts.startingStack || 200, turnTime: 30 };
+    this.settings = { sb: opts.sb || 1, bb: opts.bb || 2, startingStack: opts.startingStack || 200, turnTime: 30, dealer: opts.dealer === 'raprap' ? 'raprap' : 'lyra' };
     this.seats = Array(NUM_SEATS).fill(null);
     this.players = {}; // id -> player (seated or spectating)
     this.ledger = {};  // id -> { name, buyIn, cashOut }
@@ -41,6 +41,8 @@ class Game {
     this.log.push({ t: this.clock(), msg });
     if (this.log.length > 300) this.log.shift();
   }
+
+  say(text) { this.speech = { n: (this.speech ? this.speech.n : 0) + 1, text }; }
 
   addChat(name, msg) {
     this.chat.push({ t: this.clock(), name, msg: String(msg).slice(0, 300) });
@@ -177,6 +179,7 @@ class Game {
       toAct: -1, sbSeat, bbSeat, results: null, turnDeadline: 0, lastAct: null, actN: 0
     };
     this.addLog(`-- Hand #${this.handNumber} (dealer: ${this.players[this.seats[this.dealer]].name}) --`);
+    this.say(['Shuffle up and deal!', 'Cards in the air!', 'Good luck, everyone.', 'New hand. Let’s go!'][this.handNumber % 4]);
     this.postBlind(sbSeat, this.settings.sb, 'small blind');
     this.postBlind(bbSeat, this.settings.bb, 'big blind');
     this.hand.currentBet = this.settings.bb;
@@ -265,6 +268,7 @@ class Game {
       }
       p.lastAction = p.allIn ? 'All in' : (wasBet ? 'Bet ' : 'Raise ') + to;
       this.addLog(`${p.name} ${wasBet ? 'bets' : 'raises to'} ${to}${p.allIn ? ' (all in)' : ''}`);
+      if (p.allIn) this.say(`${p.name} is ALL IN! 🔥`);
     } else return 'Unknown action';
     p.acted = true;
     h.lastAct = { seat: p.seat, text: p.lastAction, n: ++h.actN };
@@ -305,6 +309,7 @@ class Game {
     for (let i = 0; i < n; i++) h.board.push(h.deck.pop());
     h.street = next;
     this.addLog(`${next[0].toUpperCase() + next.slice(1)}: ${h.board.join(' ')}`);
+    this.say({ flop: 'Here comes the flop.', turn: 'The turn…', river: 'And the river!' }[next]);
     const live = this.activePlayers();
     const canAct = live.filter(p => !p.allIn);
     if (canAct.length <= 1) {
@@ -374,6 +379,8 @@ class Game {
     }
     h.results = results;
     h.done = true;
+    this.settled = { id: this.handNumber, unit: this.settings.bb, deltas: all.map(p => ({ id: p.id, name: p.name, delta: p.won - p.total })) };
+    if (results[0]) this.say(`${results[0].winners.join(' & ')} take${results[0].winners.length > 1 ? '' : 's'} it${results[0].hand ? ' with ' + results[0].hand : ''}!`);
     this.pending = { kind: 'cleanup', at: this.clock() + (live.length === 1 ? 2500 : 5000) };
   }
 
@@ -473,7 +480,8 @@ class Game {
     });
     const me = this.players[viewerId];
     return {
-      id: this.id, settings: this.settings, running: this.running, paused: this.paused,
+      id: this.id, kind: 'holdem', type: 'holdem', gameName: "Texas Hold'em", settings: this.settings,
+      running: this.running, paused: this.paused, speech: this.speech || null, dealerName: this.settings.dealer === 'raprap' ? 'Raprap' : 'Lyra',
       hostId: this.hostId, isHost: viewerId === this.hostId, handNumber: this.handNumber,
       seats, dealer: this.dealer,
       hand: h ? {
