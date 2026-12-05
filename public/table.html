@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Haste Casino · Table</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%23ffd23f' d='M13 2 4 14h6l-1 8 9-12h-6z'/></svg>">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="game">
+  <header class="topbar">
+    <a class="logo" href="/"><svg viewBox="0 0 24 24" class="bolt"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg><span>HASTE<em>CASINO</em></span></a>
+    <div class="pill stakes" id="stakes"></div>
+    <div class="pill dim" id="handNo"></div>
+    <div class="top-actions">
+      <button class="btn ghost" id="copyLink">🔗 <span>Invite</span></button>
+      <button class="btn ghost" id="ledgerBtn">📒 <span>Ledger</span></button>
+      <button class="btn ghost" id="themeBtn">🎨 <span>Table</span></button>
+      <button class="btn ghost" id="soundBtn">🔊</button>
+      <button class="btn ghost hidden" id="settingsBtn">⚙️ <span>Host</span></button>
+      <button class="btn ghost hidden" id="sitOutBtn">Sit out</button>
+      <button class="btn ghost hidden" id="rebuyBtn">＋ <span>Chips</span></button>
+      <button class="btn ghost hidden" id="standBtn">Leave seat</button>
+    </div>
+  </header>
+
+  <section class="stage">
+    <div class="table" id="table">
+      <div class="rail"></div>
+      <div class="felt">
+        <div class="felt-logo"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>HASTE</div>
+        <div class="pot-area">
+          <div class="pot" id="pot"><span class="chipstack" id="potChips"></span><span id="potAmt">0</span></div>
+        </div>
+        <div class="board" id="board">
+          <div class="slot"></div><div class="slot"></div><div class="slot"></div><div class="slot"></div><div class="slot"></div>
+        </div>
+        <div class="result" id="result"></div>
+      </div>
+      <div class="deck-point" id="deckPoint"></div>
+      <div id="seats"></div>
+      <div class="dealer-btn hidden" id="dealerBtn">D</div>
+      <div id="fx"></div>
+    </div>
+    <div class="banner hidden" id="banner"></div>
+  </section>
+
+  <aside class="side">
+    <div class="tabs"><button class="tab active" data-tab="chat">Chat</button><button class="tab" data-tab="log">Hand log</button></div>
+    <div class="panel" id="chatPanel"><div class="msgs" id="chat"></div>
+      <div class="reacts" id="reacts"></div>
+      <form id="chatForm"><input id="chatInput" placeholder="Talk some trash…" maxlength="300" autocomplete="off"></form></div>
+    <div class="panel hidden" id="logPanel"><div class="msgs" id="log"></div></div>
+  </aside>
+
+  <section class="dock" id="dock">
+    <div class="dock-inner hidden" id="actions">
+      <div class="odds" id="odds"></div>
+      <div class="raise-row" id="raiseRow">
+        <div class="presets" id="presets"></div>
+        <div class="slider-row">
+          <button class="btn step" id="minus">−</button>
+          <input type="range" id="raiseSlider">
+          <button class="btn step" id="plus">＋</button>
+          <input type="number" id="raiseInput">
+        </div>
+      </div>
+      <div class="btn-row">
+        <button class="btn act fold" id="foldBtn"><span>Fold</span><kbd>F</kbd></button>
+        <button class="btn act call" id="callBtn"><span>Check</span><kbd>C</kbd></button>
+        <button class="btn act raise" id="raiseBtn"><span>Raise</span><kbd>R</kbd></button>
+      </div>
+    </div>
+    <div class="dock-inner pre hidden" id="preActions">
+      <label class="toggle"><input type="checkbox" id="preFold"><span>Check / Fold</span></label>
+      <label class="toggle"><input type="checkbox" id="preCheck"><span>Check</span></label>
+      <label class="toggle"><input type="checkbox" id="preCall"><span>Call any</span></label>
+    </div>
+    <div class="dock-inner idle" id="idle"></div>
+  </section>
+
+  <div class="modal hidden" id="modal"><div class="modal-card" id="modalCard"></div></div>
+  <div class="toast hidden" id="toast"></div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="/table.js"></script>
+</body>
+</html>

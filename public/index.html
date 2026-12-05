@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Haste Casino · Poker with friends</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%23ffd23f' d='M13 2 4 14h6l-1 8 9-12h-6z'/></svg>">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="lobby">
+  <div class="bg-glow"></div>
+  <div class="float-cards" aria-hidden="true">
+    <div class="fc fc1"><b>A</b><i>♠</i></div>
+    <div class="fc fc2 red"><b>K</b><i>♥</i></div>
+    <div class="fc fc3 back"></div>
+    <div class="fc fc4 red"><b>Q</b><i>♦</i></div>
+    <div class="fc fc5"><b>J</b><i>♣</i></div>
+    <div class="fc fc6 back"></div>
+  </div>
+
+  <main class="hero">
+    <div class="logo big">
+      <svg viewBox="0 0 24 24" class="bolt"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>
+      <span>HASTE<em>CASINO</em></span>
+    </div>
+    <p class="tag">Private No-Limit Hold'em with your friends.<br>Make a table, send the link, and you're playing in seconds.</p>
+
+    <div class="lobby-grid">
+      <form id="create" class="glass">
+        <h2>Host a table</h2>
+        <label>Your name <input id="name" maxlength="16" required placeholder="e.g. Sam"></label>
+        <div class="row3">
+          <label>Small blind <input id="sb" type="number" min="1" value="1"></label>
+          <label>Big blind <input id="bb" type="number" min="1" value="2"></label>
+          <label>Buy-in <input id="stack" type="number" min="1" value="200"></label>
+        </div>
+        <button class="btn primary wide shine" type="submit">⚡ Create table</button>
+      </form>
+
+      <form id="joinForm" class="glass">
+        <h2>Join a table</h2>
+        <label>Invite link or code <input id="code" required placeholder="paste link here"></label>
+        <button class="btn wide" type="submit">Join</button>
+        <ul class="perks">
+          <li>🃏 Animated dealing, flips and chips</li>
+          <li>💬 Chat, emoji reactions and table talk</li>
+          <li>📒 Ledger to settle up after</li>
+          <li>📱 Works on phones too</li>
+        </ul>
+      </form>
+    </div>
+    <p class="hint">Play chips only. No real-money gambling.</p>
+  </main>
+<script>
+  const pid = localStorage.feltId || (localStorage.feltId = crypto.randomUUID());
+  const nameEl = document.getElementById('name');
+  nameEl.value = localStorage.feltName || '';
+  document.getElementById('create').onsubmit = async e => {
+    e.preventDefault();
+    localStorage.feltName = nameEl.value.trim();
+    const r = await fetch('/api/create', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hostId: pid, sb: sb.value, bb: bb.value, startingStack: stack.value })
+    });
+    const { id } = await r.json();
+    document.body.classList.add('leaving');
+    setTimeout(() => location.href = '/game/' + id, 350);
+  };
+  document.getElementById('joinForm').onsubmit = e => {
+    e.preventDefault();
+    const v = code.value.trim();
+    const id = (v.match(/game\/([\w-]+)/) || [, v])[1];
+    location.href = '/game/' + encodeURIComponent(id);
+  };
+</script>
+</body>
+</html>
