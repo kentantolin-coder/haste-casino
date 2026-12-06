@@ -150,7 +150,19 @@ function updatePhase(v, prev) {
 
 // ---------- shared pieces ----------
 function imgHTML(q, cls = '') {
-  return q.image ? `<div class="qz-img ${cls}"><img src="${esc(q.image)}" alt=""></div>` : '';
+  return q.image ? `<div class="qz-img ${cls} ${q.blur ? 'blurred' : ''}"><img src="${esc(q.image)}" alt="">${q.blur ? '<span class="qz-blur-tag">🔍 Guess the picture</span>' : ''}</div>` : '';
+}
+// At the reveal: flip the question picture over to the answer picture, or un-blur it, and show the note.
+function revealImgHTML(v) {
+  const q = v.question, rv = v.reveal;
+  const note = rv.text ? `<div class="qz-reveal-note">💡 ${esc(rv.text)}</div>` : '';
+  if (rv.image) {
+    return `<div class="qz-flip ${q.image ? '' : 'solo'}">
+      ${q.image ? `<div class="qz-img qz-front"><img src="${esc(q.image)}" alt=""></div>` : ''}
+      <div class="qz-img qz-back"><img src="${esc(rv.image)}" alt=""><span class="qz-ans-tag">✓ Answer</span></div></div>${note}`;
+  }
+  if (q.image && q.blur) return `<div class="qz-img unblur"><img src="${esc(q.image)}" alt=""></div>${note}`;
+  return imgHTML(q) + note;
 }
 function headHTML(v, extra = '') {
   const q = v.question;
@@ -212,7 +224,7 @@ function questionHTML(v) {
   return `<div class="qz-play ${v.phase}">
     ${headHTML(v, answeredInfo + timerHTML(v))}
     <h1 class="qz-text">${esc(q.text)}</h1>
-    ${imgHTML(q)}
+    ${v.phase === 'reveal' ? revealImgHTML(v) : imgHTML(q)}
     ${answersHTML(v)}
     ${v.phase === 'reveal' ? resultHTML(v) : ''}
   </div>`;
@@ -480,7 +492,7 @@ let Q = null;              // { title, auto, questions }
 let sel = 0;
 let editorMounted = false;
 const imgData = {};        // image id -> data URL (for drafts/export)
-const blankQ = () => ({ type: 'mc', text: '', image: null, options: ['', '', '', ''], correct: [], accept: [], time: 20, points: 1 });
+const blankQ = () => ({ type: 'mc', text: '', image: null, blur: false, revealImage: null, revealText: '', options: ['', '', '', ''], correct: [], accept: [], time: 20, points: 1 });
 
 function mountEditor(v) {
   if (!Q) {
@@ -564,7 +576,18 @@ function renderList() {
     if (li) { sel = +li.dataset.i; renderList(); renderForm(); }
   };
 }
-function imgSrc(q) { return imgData[q.image] || q.imageUrl || `/quiz-img/${gameId}/${q.image}`; }
+function imgSrc(q, field = 'image') {
+  const id = q[field];
+  return imgData[id] || q[field + 'Url'] || `/quiz-img/${gameId}/${id}`;
+}
+function dropHTML(q, field) {
+  const has = q[field];
+  const label = field === 'image' ? '🖼 Add a picture' : '🖼 Add an answer picture';
+  const sub = field === 'image' ? 'Click, drop a file, or paste (Ctrl+V)' : 'Shown only when the answer is revealed';
+  return `<div class="qz-drop ${has ? 'has' : ''} ${field === 'revealImage' ? 'small-drop' : ''}" data-drop="${field}">
+    ${has ? `<img src="${esc(imgSrc(q, field))}" alt=""><button class="btn small qz-rm" data-rm="${field}">✕ Remove</button>`
+      : `<div><b>${label}</b><small>${sub}</small></div>`}</div>`;
+}
 
 function renderForm() {
   const q = Q.questions[sel];
@@ -594,11 +617,14 @@ function renderForm() {
       </div>
     </div>
     <label>Question ${sel + 1}<textarea id="qText" maxlength="240" rows="2" placeholder="Type your question…">${esc(q.text)}</textarea></label>
-    <div class="qz-drop ${q.image ? 'has' : ''}" id="drop">
-      ${q.image ? `<img src="${esc(imgSrc(q))}" alt=""><button class="btn small qz-rm" id="rmImg">✕ Remove picture</button>`
-        : `<div><b>🖼 Add a picture</b><small>Click, drop a file, or paste (Ctrl+V)</small></div>`}
-    </div>
+    ${dropHTML(q, 'image')}
+    ${q.image ? `<label class="qz-toggle qz-blur-opt"><input type="checkbox" id="blurIn" ${q.blur ? 'checked' : ''}><span></span> Blur this picture until the answer is revealed</label>` : ''}
     ${answers}
+    <details class="qz-reveal-ed" ${q.revealImage || q.revealText ? 'open' : ''}>
+      <summary>✨ Answer reveal <small>(optional): a picture or note shown with the answer</small></summary>
+      ${dropHTML(q, 'revealImage')}
+      <label>Answer note <input id="revealTextIn" maxlength="160" placeholder="e.g. Mount Everest is 8,849 m tall" value="${esc(q.revealText || '')}"></label>
+    </details>
     <div class="qz-ed-row">
       <label>Time limit <select id="timeIn">${[5, 10, 15, 20, 30, 45, 60, 90, 120].map(t => `<option value="${t}" ${q.time === t ? 'selected' : ''}>${t} seconds</option>`).join('')}</select></label>
       <label>Points <select id="ptsIn"><option value="1" ${q.points === 1 ? 'selected' : ''}>Standard</option><option value="2" ${q.points === 2 ? 'selected' : ''}>Double ⚡</option><option value="0" ${q.points === 0 ? 'selected' : ''}>No points</option></select></label>
@@ -632,21 +658,33 @@ function renderForm() {
     Q.questions.splice(sel, 1); if (!Q.questions.length) Q.questions.push(blankQ());
     sel = Math.min(sel, Q.questions.length - 1); renderList(); renderForm(); scheduleSave();
   };
-  const drop = $('drop');
-  drop.onclick = e => { if (e.target.closest('#rmImg')) { q.image = null; q.imageUrl = null; renderList(); renderForm(); scheduleSave(); return; } if (!q.image) $('filePick').click(); };
-  drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
-  drop.ondragleave = () => drop.classList.remove('over');
-  drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); const file = e.dataTransfer.files[0]; if (file) setPicture(file); };
+  f.querySelectorAll('[data-drop]').forEach(drop => {
+    const field = drop.dataset.drop;
+    drop.onclick = e => {
+      if (e.target.closest('[data-rm]')) { q[field] = null; q[field + 'Url'] = null; if (field === 'image') q.blur = false; renderList(); renderForm(); scheduleSave(); return; }
+      if (!q[field]) { pickField = field; $('filePick').click(); }
+    };
+    drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+    drop.ondragleave = () => drop.classList.remove('over');
+    drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); const file = e.dataTransfer.files[0]; if (file) setPicture(file, field); };
+  });
+  if ($('blurIn')) $('blurIn').onchange = e => { q.blur = e.target.checked; scheduleSave(); };
+  $('revealTextIn').oninput = e => { q.revealText = e.target.value; scheduleSave(); };
 }
 function updateListItem() {
   const li = document.querySelector(`#qlist li[data-i="${sel}"] .tx`);
   if (li) li.textContent = qSummary(Q.questions[sel]);
 }
-$('filePick').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) setPicture(f); };
+let pickField = 'image';
+$('filePick').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) setPicture(f, pickField); };
 document.addEventListener('paste', e => {
   if (!editorMounted) return;
   const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/'));
-  if (item) { e.preventDefault(); setPicture(item.getAsFile()); }
+  if (!item) return;
+  e.preventDefault();
+  const q = Q.questions[sel];
+  // Paste fills the question picture first, then the answer picture.
+  setPicture(item.getAsFile(), q.image && !q.revealImage ? 'revealImage' : 'image');
 });
 
 // Shrink big photos before sending (max 1280px, JPEG). Small GIFs stay animated.
@@ -667,19 +705,19 @@ async function shrink(file) {
 function uploadData(dataUrl) {
   return new Promise(ok => socket.timeout(20000).emit('quiz:img', dataUrl, (err, res) => ok(err ? { error: 'Upload timed out' } : res)));
 }
-async function setPicture(file) {
+async function setPicture(file, field = 'image') {
   if (!file.type.startsWith('image/')) return toast('That is not a picture');
   const q = Q.questions[sel];
-  const drop = $('drop'); if (drop) drop.classList.add('busy');
+  const drop = document.querySelector(`[data-drop="${field}"]`); if (drop) drop.classList.add('busy');
   try {
     const data = await shrink(file);
     const res = await uploadData(data);
     if (res.error) return toast(res.error);
     imgData[res.id] = data;
-    q.image = res.id; q.imageUrl = null;
+    q[field] = res.id; q[field + 'Url'] = null;
     renderList(); renderForm(); scheduleSave(true);
   } catch { toast('Could not read that picture'); }
-  finally { $('drop')?.classList.remove('busy'); }
+  finally { document.querySelector(`[data-drop="${field}"]`)?.classList.remove('busy'); }
 }
 
 // Save to the server (debounced) and keep a copy in this browser.
@@ -692,13 +730,15 @@ function scheduleSave(soon) {
 function flushSave() {
   clearTimeout(pendingSave); pendingSave = null;
   if (!Q) return;
-  socket.emit('quiz:save', { title: Q.title, auto: Q.auto, questions: Q.questions.map(({ imageUrl, ...q }) => q) });
+  socket.emit('quiz:save', { title: Q.title, auto: Q.auto, questions: Q.questions.map(({ imageUrl, revealImageUrl, ...q }) => q) });
   saveDraft();
 }
 function quizFile(withImages) {
   return {
     hasteQuiz: 1, title: Q.title, auto: Q.auto,
-    questions: Q.questions.map(({ imageUrl, image, ...q }) => ({ ...q, ...(withImages && image && imgData[image] ? { imageData: imgData[image] } : {}) })),
+    questions: Q.questions.map(({ imageUrl, revealImageUrl, image, revealImage, ...q }) => ({ ...q,
+      ...(withImages && image && imgData[image] ? { imageData: imgData[image] } : {}),
+      ...(withImages && revealImage && imgData[revealImage] ? { revealImageData: imgData[revealImage] } : {}) })),
   };
 }
 function saveDraft() {
@@ -708,8 +748,10 @@ function saveDraft() {
 async function exportQuiz() {
   // Make sure every picture is available as data before writing the file.
   for (const q of Q.questions) {
-    if (q.image && !imgData[q.image]) {
-      try { const b = await (await fetch(imgSrc(q))).blob(); imgData[q.image] = await readFile(b); } catch {}
+    for (const field of ['image', 'revealImage']) {
+      if (q[field] && !imgData[q[field]]) {
+        try { const b = await (await fetch(imgSrc(q, field))).blob(); imgData[q[field]] = await readFile(b); } catch {}
+      }
     }
   }
   const blob = new Blob([JSON.stringify(quizFile(true))], { type: 'application/json' });
@@ -728,7 +770,7 @@ $('importPick').onchange = async e => {
 };
 async function loadQuizFile(data, fromDraft) {
   if (!data || !Array.isArray(data.questions)) throw new Error('bad');
-  const qs = data.questions.slice(0, 50).map(q => ({ ...blankQ(), ...q, image: null, imageUrl: null }));
+  const qs = data.questions.slice(0, 50).map(q => ({ ...blankQ(), ...q, image: null, imageUrl: null, revealImage: null, revealImageUrl: null }));
   Q.title = String(data.title || 'Quiz Battle').slice(0, 60);
   if (typeof data.auto === 'boolean') Q.auto = data.auto;
   Q.questions = qs.length ? qs : [blankQ()];
@@ -739,10 +781,12 @@ async function loadQuizFile(data, fromDraft) {
   const waitSocket = () => new Promise(ok => socket.connected ? ok() : socket.once('connect', ok));
   await waitSocket();
   for (let i = 0; i < data.questions.length && i < qs.length; i++) {
-    const d = data.questions[i].imageData;
-    if (typeof d !== 'string' || !d.startsWith('data:image/')) continue;
-    const res = await uploadData(d);
-    if (res.id) { imgData[res.id] = d; qs[i].image = res.id; }
+    for (const [field, key] of [['image', 'imageData'], ['revealImage', 'revealImageData']]) {
+      const d = data.questions[i][key];
+      if (typeof d !== 'string' || !d.startsWith('data:image/')) continue;
+      const res = await uploadData(d);
+      if (res.id) { imgData[res.id] = d; qs[i][field] = res.id; }
+    }
   }
   if (editorMounted) { renderList(); renderForm(); }
   scheduleSave(true);

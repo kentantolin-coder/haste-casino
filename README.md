@@ -15,6 +15,8 @@ Play chips only. There is no real money anywhere in the app.
 ## Quiz tips
 - Create a Quiz Battle table, then build the quiz on the next screen while friends join with the invite link.
 - Add a picture by clicking the picture box, dragging a file onto it, or pasting (Ctrl+V). Big photos are shrunk automatically.
+- Under **Answer reveal** you can add a second picture and a note. They stay hidden until the answer is shown, then the
+  question picture flips over to the answer picture. Tick **Blur this picture** to make a guess-the-picture round.
 - The host controls the pace (Space or the Next button). Tick **Auto-advance** to run it hands-free.
 - When the quiz ends, everyone sees a drumroll and the champion's name, then the podium, awards
   (Fastest finger, Hot streak, Sharpshooter) and the full rankings. Equal scores share a place.

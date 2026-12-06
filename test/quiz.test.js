@@ -167,3 +167,25 @@ assert.strictEqual(normalize('MANILA'), normalize('manila'));
   assert.deepStrictEqual(none.result.winners, []);
   console.log('quiz winners and rankings ok');
 }
+
+{ // answer picture and note stay hidden until the reveal
+  const g = make();
+  const png = 'data:image/png;base64,' + Buffer.from('x').toString('base64');
+  g.addImage(png, 'qpic00001'); g.addImage(png, 'apic00001');
+  g.save({ questions: [{ type: 'tf', text: 'pic', image: 'qpic00001', blur: true, revealImage: 'apic00001', revealText: 'Secret note', correct: [0] }] });
+  g.join('a', 'Ann'); g.join('b', 'Ben');
+  assert.strictEqual(g.start(), null);
+  for (const step of ['intro', 'question']) {
+    const txt = JSON.stringify(g.viewFor('a'));
+    assert.ok(!txt.includes('apic00001') && !txt.includes('Secret note'), 'answer hidden during ' + step);
+    assert.strictEqual(g.viewFor('a').question.blur, true);
+    advance(g, 3600);
+  }
+  g.answer('a', { choice: 0 }); g.answer('b', { choice: 1 });
+  const v = g.viewFor('b');
+  assert.strictEqual(v.reveal.image, '/quiz-img/q1/apic00001');
+  assert.strictEqual(v.reveal.text, 'Secret note');
+  g.pruneImages();
+  assert.ok(g.images.has('apic00001'), 'answer pictures are kept');
+  console.log('quiz answer reveal ok');
+}
