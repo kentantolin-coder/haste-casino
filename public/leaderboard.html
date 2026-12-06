@@ -14,15 +14,29 @@
   <main class="hero wide">
     <a class="logo" href="/"><svg viewBox="0 0 24 24" class="bolt"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg><span>HASTE<em>CASINO</em></span></a>
     <h1 class="board-title">Hall of Champions</h1>
-    <p class="tag">Every round you play moves your rating. Win big against the table's stakes to climb.</p>
-    <div class="tiers" id="tiers"></div>
-    <div class="glass">
-      <table class="board" id="board">
-        <thead><tr><th>#</th><th>Player</th><th>Rank</th><th>MMR</th><th>Win %</th><th>Rounds</th><th>Net chips</th><th>Best win</th><th>Favourite</th></tr></thead>
-        <tbody><tr><td colspan="9" class="note">Loading…</td></tr></tbody>
-      </table>
-    </div>
-    <p class="hint">Rating starts at 1000. Each round moves it by up to ±30, based on the result measured in big blinds or minimum bets.</p>
+    <div class="lb-tabs"><button class="lb-tab on" data-t="casino">🃏 Casino</button><button class="lb-tab" data-t="quiz">❓ Quiz</button></div>
+    <section id="casinoTab">
+      <p class="tag">Every round you play moves your rating. Win big against the table's stakes to climb.</p>
+      <div class="tiers" id="tiers"></div>
+      <div class="glass">
+        <table class="lb-table" id="board">
+          <thead><tr><th>#</th><th>Player</th><th>Rank</th><th>MMR</th><th>Win %</th><th>Rounds</th><th>Net chips</th><th>Best win</th><th>Favourite</th></tr></thead>
+          <tbody><tr><td colspan="9" class="note">Loading…</td></tr></tbody>
+        </table>
+      </div>
+      <p class="hint">Rating starts at 1000. Each round moves it by up to ±30, based on the result measured in big blinds or minimum bets.</p>
+    </section>
+    <section id="quizTab" class="hidden">
+      <p class="tag">Win Quiz Battles to earn titles. Ranked by wins, then podium finishes, then total points.</p>
+      <div class="tiers" id="quizTitles"></div>
+      <div class="glass">
+        <table class="lb-table" id="quizBoard">
+          <thead><tr><th>#</th><th>Player</th><th>Title</th><th>Wins</th><th>Podiums</th><th>Games</th><th>Win %</th><th>Accuracy</th><th>Best score</th><th>Total points</th></tr></thead>
+          <tbody><tr><td colspan="10" class="note">Loading…</td></tr></tbody>
+        </table>
+      </div>
+      <p class="hint">Only quizzes with 2 or more players count. Ties for first place give every tied player a win.</p>
+    </section>
     <a class="btn primary" href="/">⚡ Back to the lobby</a>
   </main>
 <script>
@@ -30,7 +44,23 @@
   const fmt = n => Number(n).toLocaleString();
   const GAME = { holdem: "Hold'em", lucky9: 'Lucky 9', blackjack: 'Blackjack', baccarat: 'Baccarat' };
   const shield = c => `<svg viewBox="0 0 24 26" width="26" height="28"><path d="M12 1 22 5v8c0 6-4.5 10.5-10 12C6.5 23.5 2 19 2 13V5z" fill="${c}" stroke="#0008" stroke-width="1.2"/><path d="M12 4.5 19 7.3v5.8c0 4.4-3.1 7.8-7 9-3.9-1.2-7-4.6-7-9V7.3z" fill="#0004"/><path d="M12 8l1.6 3.3 3.6.5-2.6 2.5.6 3.6L12 16.2l-3.2 1.7.6-3.6-2.6-2.5 3.6-.5z" fill="#fff" opacity=".92"/></svg>`;
-  fetch('/api/leaderboard').then(r => r.json()).then(({ players, tiers }) => {
+  const tabs = t => {
+    document.querySelectorAll('.lb-tab').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+    document.getElementById('casinoTab').classList.toggle('hidden', t !== 'casino');
+    document.getElementById('quizTab').classList.toggle('hidden', t !== 'quiz');
+    history.replaceState(null, '', t === 'quiz' ? '#quiz' : '#');
+  };
+  document.querySelector('.lb-tabs').onclick = e => { const b = e.target.closest('.lb-tab'); if (b) tabs(b.dataset.t); };
+  tabs(location.hash === '#quiz' ? 'quiz' : 'casino');
+  fetch('/api/leaderboard').then(r => r.json()).then(({ players, tiers, quiz, quizTitles }) => {
+    document.getElementById('quizTitles').innerHTML = quizTitles.map(t => `<div class="tier">${shield(t.color)}<b>${t.name}</b><small>${t.min} win${t.min === 1 ? '' : 's'}</small></div>`).join('');
+    const qb = document.querySelector('#quizBoard tbody');
+    qb.innerHTML = !quiz.length ? '<tr><td colspan="10" class="note">No quiz battles yet. Host one!</td></tr>' : quiz.map(p => `<tr class="${p.place <= 3 ? 'top top' + p.place : ''}">
+      <td class="place">${p.place <= 3 ? ['🥇', '🥈', '🥉'][p.place - 1] : p.place}</td>
+      <td><b>${esc(p.name)}</b></td>
+      <td><span class="rank-cell">${shield(p.color)}<span style="color:${p.color}">${esc(p.title)}</span></span></td>
+      <td class="mmr">${fmt(p.wins)}</td><td>${fmt(p.podiums)}</td><td>${fmt(p.games)}</td><td>${p.winRate}%</td><td>${p.accuracy}%</td>
+      <td>${fmt(p.best)}</td><td>${fmt(p.points)}</td></tr>`).join('');
     document.getElementById('tiers').innerHTML = tiers.map(t => `<div class="tier">${shield(t.color)}<b>${t.name}</b><small>${t.min}+</small></div>`).join('');
     const body = document.querySelector('#board tbody');
     if (!players.length) { body.innerHTML = '<tr><td colspan="9" class="note">No ranked rounds yet. Go play!</td></tr>'; return; }

@@ -16,6 +16,10 @@ Play chips only. There is no real money anywhere in the app.
 - Create a Quiz Battle table, then build the quiz on the next screen while friends join with the invite link.
 - Add a picture by clicking the picture box, dragging a file onto it, or pasting (Ctrl+V). Big photos are shrunk automatically.
 - The host controls the pace (Space or the Next button). Tick **Auto-advance** to run it hands-free.
+- When the quiz ends, everyone sees a drumroll and the champion's name, then the podium, awards
+  (Fastest finger, Hot streak, Sharpshooter) and the full rankings. Equal scores share a place.
+- Wins and podiums go into the Quiz Hall of Fame (`/leaderboard#quiz`) and earn titles from Novice to Grand Oracle.
+  Only quizzes with 2 or more players count.
 - Quizzes live in server memory and your browser keeps a copy. Use **Export** to save a quiz as a file and **Import** to load it into a new table.
 
 ## Dealers and ranks

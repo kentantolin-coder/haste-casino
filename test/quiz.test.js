@@ -1,5 +1,6 @@
 const assert = require('assert');
 const { QuizGame, normalize, MAX_PLAYERS } = require('../lib/quiz');
+const { Rankings } = require('../lib/rankings');
 
 let t = 1e6;
 const make = () => { const g = new QuizGame('q1', 'host', { title: 'Test' }); g.clock = () => t; return g; };
@@ -34,7 +35,8 @@ assert.strictEqual(normalize('MANILA'), normalize('manila'));
   assert.strictEqual(names.size, MAX_PLAYERS);
   assert.strictEqual(g.join('host', 'Boss'), null);
   assert.ok(!g.players.host, 'host is not a player');
-  g.kick('p0');
+  assert.strictEqual(g.kick('p0'), 'No such player', 'private ids do not work for kick');
+  assert.strictEqual(g.kick(g.pub('p0')), null);
   assert.match(g.join('p0', 'Sam'), /removed/);
   console.log('quiz players ok');
 }
@@ -92,7 +94,11 @@ assert.strictEqual(normalize('MANILA'), normalize('manila'));
   assert.strictEqual(g.phase, 'final');
   v = g.viewFor('b');
   assert.strictEqual(v.board.length, 3);
-  assert.strictEqual(v.board[0].id, 'a');
+  assert.strictEqual(v.board[0].id, g.pub('a'));
+  assert.deepStrictEqual(v.result.winners, [g.pub('a')]);
+  assert.strictEqual(v.result.standings[0].place, 1);
+  assert.ok(!JSON.stringify(v).match(/"(a|b|c)"/), 'no private ids in the view');
+  assert.ok(v.result.awards.some(x => x.key === 'sharp'));
   assert.ok(v.me.rank === 2);
   // play again resets scores
   assert.strictEqual(g.start(), null);
@@ -126,4 +132,38 @@ assert.strictEqual(normalize('MANILA'), normalize('manila'));
   assert.strictEqual(v.question.image, '/quiz-img/q1/img123abc');
   assert.match(g.addImage(png, 'later').error, /Finish/);
   console.log('quiz pictures ok');
+}
+
+{ // ties share first place; early end; all-time quiz stats
+  const g = make();
+  g.save({ questions: [{ type: 'tf', text: 'a', correct: [0] }, { type: 'tf', text: 'b', correct: [0] }] });
+  g.join('a', 'Ann'); g.join('b', 'Ben'); g.join('c', 'Cal');
+  g.start(); advance(g, 3600);
+  g.answer('a', { choice: 0 }); g.answer('b', { choice: 0 }); g.answer('c', { choice: 1 });
+  assert.strictEqual(g.phase, 'reveal');
+  g.end();
+  const res = g.result;
+  assert.strictEqual(res.played, 1);
+  assert.deepStrictEqual(res.winners.sort(), ['a', 'b']);
+  assert.deepStrictEqual(res.standings.map(s => s.place), [1, 1, 3]);
+  const rk = new Rankings(null);
+  rk.applyQuiz(res);
+  assert.strictEqual(rk.quizBadge('a').wins, 1);
+  assert.strictEqual(rk.quizBadge('a').title, 'Apprentice');
+  assert.strictEqual(rk.quizBadge('c').wins, 0);
+  assert.strictEqual(rk.quizBadge('c').podiums, 0, 'zero score is not a podium');
+  const lb = rk.quizLeaderboard();
+  assert.strictEqual(lb.length, 3);
+  assert.strictEqual(lb[2].name, 'Cal');
+  assert.strictEqual(rk.leaderboard().length, 0, 'quiz players do not appear in casino ranks');
+  // solo games do not count
+  const solo = make(); solo.save({ questions: [{ type: 'tf', text: 'a', correct: [0] }] }); solo.join('z', 'Zed');
+  solo.start(); advance(solo, 3600); solo.answer('z', { choice: 0 }); solo.next();
+  assert.strictEqual(solo.phase, 'final');
+  assert.strictEqual(rk.applyQuiz(solo.result), null);
+  // nobody scores: no winner
+  const none = make(); none.save({ questions: [{ type: 'tf', text: 'a', correct: [0] }] }); none.join('x', 'X'); none.join('y', 'Y');
+  none.start(); advance(none, 3600); advance(none, 20001); none.next();
+  assert.deepStrictEqual(none.result.winners, []);
+  console.log('quiz winners and rankings ok');
 }

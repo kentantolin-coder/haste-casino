@@ -61,7 +61,7 @@
           <label>Invite link or code <input id="code" required placeholder="paste link here"></label>
           <button class="btn wide" type="submit">Join</button>
         </form>
-        <h2 style="margin-top:24px">🏆 Top players</h2>
+        <h2 style="margin-top:24px" class="top-head">🏆 Top players <span class="lb-tabs mini"><button class="lb-tab on" data-t="casino" type="button">Casino</button><button class="lb-tab" data-t="quiz" type="button">Quiz</button></span></h2>
         <div id="top5" class="top5"><p class="note">No ranked games yet. Be the first!</p></div>
         <a class="btn wide" href="/leaderboard" style="margin-top:10px">View full leaderboard</a>
       </div>
@@ -114,11 +114,22 @@
     const id = (v.match(/game\/([\w-]+)/) || [, v])[1];
     location.href = '/game/' + encodeURIComponent(id);
   };
-  fetch('/api/leaderboard').then(r => r.json()).then(({ players }) => {
-    if (!players.length) return;
-    $('top5').innerHTML = players.slice(0, 5).map(p => `<div class="t5"><span class="pl">${p.place}</span>
-      <span class="medal-dot" style="background:${p.color}"></span><b>${esc(p.name)}</b><em>${esc(p.tier)} ${'★'.repeat(p.stars)}</em><span class="mmr">${p.mmr}</span></div>`).join('');
-  }).catch(() => {});
+  let LB = null, lbTab = 'casino';
+  function showTop() {
+    if (!LB) return;
+    const list = lbTab === 'quiz' ? LB.quiz : LB.players;
+    if (!list.length) { $('top5').innerHTML = `<p class="note">${lbTab === 'quiz' ? 'No quiz battles yet. Host one!' : 'No ranked games yet. Be the first!'}</p>`; return; }
+    $('top5').innerHTML = list.slice(0, 5).map(p => lbTab === 'quiz'
+      ? `<div class="t5"><span class="pl">${p.place}</span><span class="medal-dot" style="background:${p.color}"></span><b>${esc(p.name)}</b><em>${esc(p.title)}</em><span class="mmr">${p.wins} 🏆</span></div>`
+      : `<div class="t5"><span class="pl">${p.place}</span><span class="medal-dot" style="background:${p.color}"></span><b>${esc(p.name)}</b><em>${esc(p.tier)} ${'★'.repeat(p.stars)}</em><span class="mmr">${p.mmr}</span></div>`).join('');
+  }
+  document.querySelector('.top-head .lb-tabs').onclick = e => {
+    const b = e.target.closest('.lb-tab'); if (!b) return;
+    lbTab = b.dataset.t;
+    document.querySelectorAll('.top-head .lb-tab').forEach(x => x.classList.toggle('on', x === b));
+    showTop();
+  };
+  fetch('/api/leaderboard').then(r => r.json()).then(d => { LB = d; showTop(); }).catch(() => {});
 </script>
 </body>
 </html>

@@ -7,7 +7,7 @@ const crypto = require('crypto');
 const { Server } = require('socket.io');
 const { Game } = require('./game');
 const { BankTable, GAMES } = require('./lib/bank');
-const { Rankings, TIERS } = require('./lib/rankings');
+const { Rankings, TIERS, QUIZ_TITLES } = require('./lib/rankings');
 const { QuizGame } = require('./lib/quiz');
 
 const app = express();
@@ -51,7 +51,7 @@ app.post('/api/create', (req, res) => {
   res.json({ id });
 });
 
-app.get('/api/leaderboard', (req, res) => res.json({ players: rankings.leaderboard(100), tiers: TIERS }));
+app.get('/api/leaderboard', (req, res) => res.json({ players: rankings.leaderboard(100), tiers: TIERS, quiz: rankings.quizLeaderboard(100), quizTitles: QUIZ_TITLES }));
 app.get('/api/rank/:id', (req, res) => res.json(rankings.badge(String(req.params.id))));
 app.get('/game/:id', (req, res) => {
   const g = games.get(req.params.id);
@@ -87,7 +87,24 @@ function broadcast(g) {
   const room = io.sockets.adapter.rooms.get(g.id);
   if (!room) return;
   if (isQuiz(g)) {
-    for (const sid of room) { const sock = io.sockets.sockets.get(sid); if (sock) sock.emit('state', g.viewFor(sock.data.playerId)); }
+    // Record a finished quiz once, then show everyone's all-time quiz title on the results screen.
+    if (g.result && rankedRound.get(g.id) !== g.result.id) {
+      rankedRound.set(g.id, g.result.id);
+      g.promoted = rankings.applyQuiz(g.result) || {};
+      g.counted = g.result.standings.length >= 2;
+    }
+    let badges = null;
+    if (g.phase === 'final' && g.result) {
+      badges = {};
+      for (const st of g.result.standings) badges[g.pub(st.id)] = { ...rankings.quizBadge(st.id), promoted: (g.promoted || {})[st.id] || null };
+    }
+    for (const sid of room) {
+      const sock = io.sockets.sockets.get(sid);
+      if (!sock) continue;
+      const v = g.viewFor(sock.data.playerId);
+      if (badges) { v.badges = badges; v.counted = g.counted; }
+      sock.emit('state', v);
+    }
     return;
   }
   const lc = rankings.lastChanges.get(g.id) || null;

@@ -128,7 +128,10 @@ function enterPhase(v, prev) {
   else if (v.phase === 'question') { st.innerHTML = questionHTML(v); bindAnswers(); }
   else if (v.phase === 'reveal') { st.innerHTML = questionHTML(v); playResult(v); }
   else if (v.phase === 'board') { st.innerHTML = boardHTML(v); countUp(); }
-  else if (v.phase === 'final') { st.innerHTML = finalHTML(v); sfx.fanfare(); confetti(); }
+  else if (v.phase === 'final') {
+    st.innerHTML = v.result ? finalHTML(v) : '';
+    if (v.result && prev && prev.phase !== 'final' && prev.phase !== 'lobby') announce(v);
+  }
 }
 
 function updatePhase(v, prev) {
@@ -157,7 +160,7 @@ function headHTML(v, extra = '') {
 }
 function playerChips(v, removable) {
   if (!v.players.length) return '<p class="muted qz-wait-note">Nobody yet. Send the invite link!</p>';
-  return v.players.map(p => `<span class="qz-chip ${p.connected ? '' : 'off'} ${p.id === pid ? 'me' : ''}" style="--h:${hue(p.name)}">
+  return v.players.map(p => `<span class="qz-chip ${p.connected ? '' : 'off'} ${p.id === S?.me?.id ? 'me' : ''}" style="--h:${hue(p.name)}">
     <i>${esc(initials(p.name))}</i>${esc(p.name)}${removable ? `<button class="x" data-kick="${esc(p.id)}" title="Remove">×</button>` : ''}</span>`).join('');
 }
 
@@ -283,7 +286,7 @@ function boardHTML(v) {
   const rows = v.board.map(r => {
     const move = r.prevRank && r.prevRank !== r.rank ? (r.prevRank > r.rank ? `<span class="up">▲${r.prevRank - r.rank}</span>` : `<span class="down">▼${r.rank - r.prevRank}</span>`) : '';
     const top = v.board[0].score || 1;
-    return `<div class="qz-brow ${r.id === pid ? 'me' : ''}" style="--w:${Math.max(6, (r.score / top) * 100)}%;--h:${hue(r.name)}">
+    return `<div class="qz-brow ${r.id === S?.me?.id ? 'me' : ''}" style="--w:${Math.max(6, (r.score / top) * 100)}%;--h:${hue(r.name)}">
       <span class="rk">${r.rank}</span><i class="av">${esc(initials(r.name))}</i><span class="qz-nm">${esc(r.name)} ${r.streak > 1 ? `<em class="fire">🔥${r.streak}</em>` : ''}</span>
       ${move}<span class="gain">${r.last ? '+' + fmt(r.last) : ''}</span><b class="sc" data-from="${r.score - r.last}" data-to="${r.score}">${fmt(r.score - r.last)}</b></div>`;
   }).join('');
@@ -307,34 +310,98 @@ function countUp() {
 }
 
 // ---------- final ----------
+const MEDAL = ['🥇', '🥈', '🥉'];
+function titleChip(b) {
+  return b ? `<span class="qz-title-chip" style="--tc:${b.color}">${esc(b.title)}</span>` : '';
+}
+function winnerNames(v) {
+  const r = v.result, ids = r.winners;
+  return ids.map(id => r.standings.find(s => s.id === id)?.name || '?');
+}
 function finalHTML(v) {
-  const b = v.board;
-  const podium = [b[1], b[0], b[2]].map((r, i) => {
-    if (!r) return '<div class="qz-pod empty"></div>';
-    const place = r.rank;
-    return `<div class="qz-pod p${place}" style="--d:${[1.4, 2.4, 0.6][i]}s;--h:${hue(r.name)}">
-      <div class="who"><i class="av">${esc(initials(r.name))}</i><b>${esc(r.name)}</b><span>${fmt(r.score)} pts</span></div>
-      <div class="col"><span class="qz-medal">${['🥇', '🥈', '🥉'][place - 1]}</span><span class="pl">${place}</span></div></div>`;
+  const r = v.result, st = r.standings, badges = v.badges || {};
+  const myId = v.me?.id;
+  const mine = st.find(s => s.id === myId);
+  const names = winnerNames(v);
+  const champScore = st[0] ? st[0].score : 0;
+  const banner = names.length
+    ? `<div class="qz-champ"><div class="crown">👑</div>
+        <small>${names.length > 1 ? 'Co-champions' : 'Quiz Champion'}</small>
+        <h2>${names.map(esc).join(' <i>&</i> ')}</h2>
+        <span>${fmt(champScore)} points${names.length > 1 ? ' each' : ''}</span></div>`
+    : `<div class="qz-champ none"><h2>No winner this time</h2><span>Nobody scored any points</span></div>`;
+  // Podium shows the first three rows; places come from the standings so ties share a place.
+  const top = st.slice(0, 3);
+  const podium = [top[1], top[0], top[2]].map((x, i) => {
+    if (!x) return '<div class="qz-pod empty"></div>';
+    const h = x.place === 1 ? 'p1' : x.place === 2 ? 'p2' : 'p3';
+    return `<div class="qz-pod ${h}" style="--d:${[1.0, 1.6, 0.4][i]}s;--h:${hue(x.name)}">
+      <div class="who"><i class="av">${esc(initials(x.name))}</i><b>${esc(x.name)}</b><span>${fmt(x.score)} pts</span></div>
+      <div class="col"><span class="qz-medal">${MEDAL[x.place - 1] || ''}</span><span class="pl">${x.place}</span></div></div>`;
   }).join('');
-  const rest = b.map(r => `<tr class="${r.id === pid ? 'me' : ''}"><td>${r.rank}</td><td><b>${esc(r.name)}</b></td><td>${r.correct}/${v.total}</td><td>🔥${r.best}</td><td class="mmr">${fmt(r.score)}</td></tr>`).join('');
-  const me = v.me;
+  const awards = r.awards.length ? `<div class="qz-awards">${r.awards.map((a, i) => `<div class="qz-award" style="animation-delay:${2.4 + i * 0.2}s">
+      <span class="ic">${a.icon}</span><small>${esc(a.title)}</small><b>${esc(a.name)}</b><em>${esc(a.detail)}</em></div>`).join('')}</div>` : '';
+  let me = '';
+  if (mine) {
+    const b = badges[myId];
+    const won = r.winners.includes(myId);
+    me = `<div class="qz-mine big ${won ? 'won' : ''}">
+      ${won ? `<div class="qz-youwon">🏆 You won${r.winners.length > 1 ? ' (shared)' : ''}!</div>` : `You finished <b>${ord(mine.place)}</b> of ${st.length}`}
+      <div class="qz-mine-sub">${mine.correct}/${r.played} correct · ${fmt(mine.score)} pts${b ? ` · ${titleChip(b)}` : ''}</div>
+      ${b && b.promoted ? `<div class="qz-promo">⬆ New title unlocked: <b>${esc(b.promoted)}</b></div>` : ''}
+      ${b && v.counted && b.nextTitle ? `<div class="muted small">${b.winsToNext} more win${b.winsToNext === 1 ? '' : 's'} to become ${esc(b.nextTitle)}</div>` : ''}
+    </div>`;
+  }
+  const rows = st.map(x => `<tr class="${x.id === myId ? 'me' : ''} ${x.place === 1 && x.score > 0 ? 'win' : ''}">
+      <td class="place">${x.place <= 3 && x.score > 0 ? MEDAL[x.place - 1] : x.place}</td>
+      <td><b>${esc(x.name)}</b> ${titleChip(badges[x.id])}</td>
+      <td>${x.correct}/${r.played}</td><td>🔥${x.best}</td><td class="mmr">${fmt(x.score)}</td></tr>`).join('');
   return `<div class="qz-final">
-    <h1 class="qz-board-title">${esc(v.title)}</h1>
-    <p class="muted">Final results</p>
+    <h1 class="qz-board-title">${esc(r.title)}</h1>
+    <p class="muted">Final results${r.played < r.total ? ` · ended after ${r.played} of ${r.total} questions` : ''}</p>
+    ${banner}
     <div class="qz-podium">${podium}</div>
-    ${me ? `<div class="qz-mine big">You finished <b>${ord(me.rank)}</b> of ${v.playerCount} · ${me.correct}/${v.total} correct · ${fmt(me.score)} pts</div>` : ''}
+    ${awards}
+    ${me}
     ${v.isHost ? '<p class="qz-err" id="finalProblem"></p>' : ''}
-    <div class="glass qz-results"><table class="qz-table"><thead><tr><th>#</th><th>Player</th><th>Correct</th><th>Best streak</th><th>Score</th></tr></thead><tbody>${rest}</tbody></table></div>
+    <div class="glass qz-results"><h3>Rankings</h3><table class="qz-table"><thead><tr><th>#</th><th>Player</th><th>Correct</th><th>Best streak</th><th>Score</th></tr></thead><tbody>${rows}</tbody></table>
+      <p class="muted small">${v.counted ? 'Wins and podiums are saved to the Quiz Hall of Fame.' : 'Play with 2 or more players to count toward the Quiz Hall of Fame.'}
+      <a href="/leaderboard#quiz" target="_blank">🏆 Quiz Hall of Fame</a></p></div>
   </div>`;
 }
 
+// "And the winner is…" announcement, shown to everyone when the quiz ends.
+function announce(v) {
+  const r = v.result, names = winnerNames(v);
+  const myWin = v.me && r.winners.includes(v.me.id);
+  const ov = document.createElement('div');
+  ov.className = 'qz-announce';
+  ov.innerHTML = `<div class="stage1"><small>${esc(r.title)}</small><h2>And the winner is<span class="dots"><i>.</i><i>.</i><i>.</i></span></h2></div>
+    <div class="stage2">
+      ${names.length ? `<div class="crown">👑</div>
+        <small>${names.length > 1 ? "It's a tie! Co-champions" : 'Quiz Champion'}</small>
+        <h1>${names.map(esc).join('<i> & </i>')}</h1>
+        <span class="pts">${fmt(r.standings[0].score)} points</span>
+        ${myWin ? '<div class="qz-youwon">🏆 That\'s you! Congratulations!</div>' : ''}`
+      : `<h1>No winner</h1><span class="pts">Nobody scored this time</span>`}
+      <button class="btn primary shine">See full rankings</button>
+    </div>`;
+  document.body.appendChild(ov);
+  // drumroll
+  for (let i = 0; i < 22; i++) tone(140 + (i % 2) * 20, 0.05, 'triangle', 0.05 + i * 0.004, i * 0.11);
+  setTimeout(() => { ov.classList.add('go'); sfx.fanfare(); confetti(0); }, 2700);
+  const close = () => { ov.classList.add('out'); setTimeout(() => ov.remove(), 500); };
+  ov.querySelector('button').onclick = close;
+  setTimeout(() => ov.isConnected && close(), 9500);
+}
+
 // ---------- effects ----------
-function confetti() {
+function confetti(delay = 2.2) {
   const box = document.createElement('div'); box.className = 'qz-confetti';
   const colors = ['#e9b44c', '#ffe2a0', '#e0503d', '#4cc38a', '#5aa0ff', '#b57bff'];
   for (let i = 0; i < 120; i++) {
     const p = document.createElement('i');
-    p.style.cssText = `left:${Math.random() * 100}%;background:${colors[i % colors.length]};animation-delay:${2.2 + Math.random() * 2.5}s;animation-duration:${2.8 + Math.random() * 2.5}s;--x:${(Math.random() - 0.5) * 200}px;--r:${Math.random() * 720}deg`;
+    p.style.cssText = `left:${Math.random() * 100}%;background:${colors[i % colors.length]};animation-delay:${delay + Math.random() * 2.5}s;animation-duration:${2.8 + Math.random() * 2.5}s;--x:${(Math.random() - 0.5) * 200}px;--r:${Math.random() * 720}deg`;
     box.appendChild(p);
   }
   document.body.appendChild(box);
