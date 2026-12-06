@@ -8,6 +8,15 @@ Play chips only. There is no real money anywhere in the app.
 - **Lucky 9**: up to 7 players against the banker. Closest to 9 wins; a natural 9 pays 2:1
 - **Blackjack**: 6-deck shoe, dealer stands on soft 17, blackjack pays 3:2, double and split
 - **Baccarat**: bet Player, Banker (pays 0.95:1) or Tie (8:1), with a bead road
+- **Quiz Battle**: the host writes the questions (multiple choice, true/false or type-the-answer) and can add pictures.
+  Up to 30 players answer on their phones. Faster correct answers score more, streaks add a bonus, and the game
+  shows a leaderboard after each question and a podium at the end.
+
+## Quiz tips
+- Create a Quiz Battle table, then build the quiz on the next screen while friends join with the invite link.
+- Add a picture by clicking the picture box, dragging a file onto it, or pasting (Ctrl+V). Big photos are shrunk automatically.
+- The host controls the pace (Space or the Next button). Tick **Auto-advance** to run it hands-free.
+- Quizzes live in server memory and your browser keeps a copy. Use **Export** to save a quiz as a file and **Import** to load it into a new table.
 
 ## Dealers and ranks
 - The host picks the dealer: **Lyra** or **Raprap**. The dealer announces each round in a speech bubble.
@@ -56,6 +65,7 @@ Runs the hand-evaluator tests and 200 random simulated Hold'em tables that check
 - `public/poker-eval.js`: hand evaluator
 - `lib/bank.js`: Lucky 9, Blackjack and Baccarat engine (player vs house)
 - `lib/rankings.js`: MMR, tiers and leaderboard
+- `lib/quiz.js`: Quiz Battle engine (questions, timing, scoring)
 - `server.js`: Express and Socket.IO server, rooms, host controls, timer loop, ranking
 - `public/`: lobby (`index.html`), poker table (`table.html`, `table.js`), house games (`casino.html`, `casino.js`),
-  shared client code (`common.js`), dealers (`dealer.js`), leaderboard and styles (`style.css`)
+  quiz (`quiz.html`, `quiz.js`), shared client code (`common.js`), dealers (`dealer.js`), leaderboard and styles (`style.css`)

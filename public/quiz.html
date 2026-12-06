@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Quiz Battle · Haste Casino</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%23e9b44c' d='M13 2 4 14h6l-1 8 9-12h-6z'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;900&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="quiz-page">
+  <div class="bg-glow"></div>
+  <header class="topbar qz-top">
+    <a class="logo" href="/"><svg viewBox="0 0 24 24" class="bolt"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg><span>HASTE<em>CASINO</em></span></a>
+    <div class="pill stakes" id="qzTitle">Quiz Battle</div>
+    <div class="pill dim hidden" id="qzProgress"></div>
+    <div class="pill dim" id="qzCount"></div>
+    <div class="top-actions">
+      <button class="btn ghost" id="copyLink">🔗 <span>Invite</span></button>
+      <button class="btn ghost" id="soundBtn">🔊</button>
+    </div>
+  </header>
+
+  <main class="qz-stage" id="stage"></main>
+  <div class="qz-hostbar hidden" id="hostbar"></div>
+
+  <div class="toast hidden" id="toast"></div>
+  <input type="file" id="filePick" accept="image/*" hidden>
+  <input type="file" id="importPick" accept=".json,application/json" hidden>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="/quiz.js"></script>
+</body>
+</html>

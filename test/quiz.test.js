@@ -1,0 +1,129 @@
+const assert = require('assert');
+const { QuizGame, normalize, MAX_PLAYERS } = require('../lib/quiz');
+
+let t = 1e6;
+const make = () => { const g = new QuizGame('q1', 'host', { title: 'Test' }); g.clock = () => t; return g; };
+const advance = (g, ms) => { t += ms; g.tick(); };
+
+// normalisation
+assert.strictEqual(normalize('  Mt. Éverest! '), 'mt everest');
+assert.strictEqual(normalize('MANILA'), normalize('manila'));
+
+{ // validation and start conditions
+  const g = make();
+  assert.match(g.start(), /at least one question/);
+  g.save({ questions: [{ type: 'mc', text: 'Q?', options: ['a', 'b', '', ''], correct: [] }] });
+  assert.match(g.start(), /tick the correct/);
+  g.save({ questions: [{ type: 'mc', text: 'Q?', options: ['a', 'b', '', ''], correct: [2] }] });
+  assert.match(g.start(), /correct answer is empty/);
+  g.save({ questions: [{ type: 'type', text: 'Capital?', accept: [] }] });
+  assert.match(g.start(), /accepted answer/);
+  g.save({ questions: [{ type: 'mc', text: 'Q?', image: 'nope-missing', options: ['a', 'b'], correct: [0] }] });
+  assert.match(g.start(), /picture is missing/);
+  g.save({ questions: [{ type: 'tf', text: 'Sky is blue', correct: [0] }] });
+  assert.match(g.start(), /at least one player/);
+  console.log('quiz validation ok');
+}
+
+{ // player cap, unique names, kick
+  const g = make();
+  for (let i = 0; i < MAX_PLAYERS; i++) assert.strictEqual(g.join('p' + i, 'Sam'), null);
+  assert.match(g.join('extra', 'Late'), /full/);
+  assert.strictEqual(g.join('p3', 'Sam'), null); // rejoin is fine
+  const names = new Set(Object.values(g.players).map(p => p.name));
+  assert.strictEqual(names.size, MAX_PLAYERS);
+  assert.strictEqual(g.join('host', 'Boss'), null);
+  assert.ok(!g.players.host, 'host is not a player');
+  g.kick('p0');
+  assert.match(g.join('p0', 'Sam'), /removed/);
+  console.log('quiz players ok');
+}
+
+{ // full game flow and scoring
+  const g = make();
+  g.save({ questions: [
+    { type: 'mc', text: 'Pick B', options: ['a', 'b', 'c', 'd'], correct: [1], time: 20, points: 1 },
+    { type: 'type', text: 'Capital of PH?', accept: ['Manila'], time: 10, points: 2 },
+    { type: 'tf', text: 'True?', correct: [0], time: 10, points: 0 },
+  ] });
+  g.join('a', 'Ann'); g.join('b', 'Ben'); g.join('c', 'Cal');
+  assert.strictEqual(g.start(), null);
+  assert.strictEqual(g.phase, 'intro');
+  let v = g.viewFor('a');
+  assert.ok(!v.question.options, 'options hidden during intro');
+  assert.ok(!v.reveal);
+  advance(g, 3600);
+  assert.strictEqual(g.phase, 'question');
+  v = g.viewFor('host');
+  assert.ok(!v.reveal && !JSON.stringify(v).includes('"correct":[1]'), 'answer hidden while asking');
+  g.answer('a', { choice: 1 });          // instant, right
+  t += 10000; g.answer('b', { choice: 1 }); // halfway, right
+  assert.strictEqual(g.answer('b', { choice: 2 }), 'Already answered');
+  g.answer('c', { choice: 0 });          // wrong -> everyone answered -> reveal
+  assert.strictEqual(g.phase, 'reveal');
+  assert.strictEqual(g.players.a.score, 1000);
+  assert.strictEqual(g.players.b.score, 750);
+  assert.strictEqual(g.players.c.score, 0);
+  v = g.viewFor('c');
+  assert.deepStrictEqual(v.reveal.counts, [1, 2, 0, 0]);
+  assert.strictEqual(v.me.answer.correct, false);
+  g.next(); assert.strictEqual(g.phase, 'board');
+  assert.strictEqual(g.viewFor('a').board[0].name, 'Ann');
+  g.next(); assert.strictEqual(g.phase, 'intro');
+  advance(g, 3600);
+  // typed, double points; Cal disconnects and does not block the reveal
+  g.players.c.connected = false;
+  g.answer('a', { text: '  manila ' });
+  g.answer('b', { text: 'Cebu' });
+  g.tick();
+  assert.strictEqual(g.phase, 'reveal');
+  assert.strictEqual(g.players.a.streak, 2);
+  assert.strictEqual(g.answers.a.points, 2000 + 100); // instant x2 + streak bonus
+  assert.strictEqual(g.players.b.streak, 0);
+  v = g.viewFor('host');
+  assert.ok(v.reveal.typed.length === 2 && v.reveal.accept[0] === 'Manila');
+  g.next(); g.next(); advance(g, 3600);
+  // nobody answers: time runs out
+  g.players.c.connected = true;
+  advance(g, 10001);
+  assert.strictEqual(g.phase, 'reveal');
+  assert.strictEqual(g.players.a.streak, 0);
+  g.next();
+  assert.strictEqual(g.phase, 'final');
+  v = g.viewFor('b');
+  assert.strictEqual(v.board.length, 3);
+  assert.strictEqual(v.board[0].id, 'a');
+  assert.ok(v.me.rank === 2);
+  // play again resets scores
+  assert.strictEqual(g.start(), null);
+  assert.strictEqual(g.players.a.score, 0);
+  console.log('quiz flow ok');
+}
+
+{ // auto-advance
+  const g = make();
+  g.save({ auto: true, questions: [{ type: 'tf', text: 'a', correct: [1] }, { type: 'tf', text: 'b', correct: [0] }] });
+  g.join('a', 'Ann');
+  g.start(); advance(g, 3600); g.answer('a', { choice: 1 });
+  assert.strictEqual(g.phase, 'reveal');
+  advance(g, 6100); assert.strictEqual(g.phase, 'board');
+  advance(g, 6100); assert.strictEqual(g.phase, 'intro');
+  console.log('quiz auto-advance ok');
+}
+
+{ // pictures
+  const g = make();
+  const png = 'data:image/png;base64,' + Buffer.from('fakepng').toString('base64');
+  assert.ok(g.addImage('data:text/html;base64,PGI+', 'x1').error);
+  const r = g.addImage(png, 'img123abc');
+  assert.strictEqual(r.id, 'img123abc');
+  g.save({ questions: [{ type: 'tf', text: 'pic', image: 'img123abc', correct: [0] }] });
+  g.join('a', 'Ann');
+  let v = g.viewFor('a');
+  assert.ok(!JSON.stringify(v).includes('img123abc'), 'players cannot see pictures before the game');
+  assert.strictEqual(g.start(), null);
+  v = g.viewFor('a');
+  assert.strictEqual(v.question.image, '/quiz-img/q1/img123abc');
+  assert.match(g.addImage(png, 'later').error, /Finish/);
+  console.log('quiz pictures ok');
+}

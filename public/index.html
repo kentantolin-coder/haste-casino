@@ -18,7 +18,7 @@
       <svg viewBox="0 0 24 24" class="bolt"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>
       <span>HASTE<em>CASINO</em></span>
     </div>
-    <p class="tag">Enter the arena. Poker, Lucky 9, Blackjack and Baccarat with your friends.<br>Climb the ranks from Recruit to Eternal.</p>
+    <p class="tag">Enter the arena. Poker, Lucky 9, Blackjack, Baccarat and quiz battles with your friends.<br>Climb the ranks from Recruit to Eternal.</p>
 
     <h2 class="section-title">Choose your game</h2>
     <div class="game-pick" id="gamePick">
@@ -26,6 +26,7 @@
       <button class="gp" data-g="lucky9"><div class="gp-art art-lucky9"><span>9</span></div><b>Lucky 9</b><small>Closest to 9 beats the banker</small></button>
       <button class="gp" data-g="blackjack"><div class="gp-art art-blackjack"><span>21</span></div><b>Blackjack</b><small>Beat the dealer without busting</small></button>
       <button class="gp" data-g="baccarat"><div class="gp-art art-baccarat"><span>P·B</span></div><b>Baccarat</b><small>Bet Player, Banker or Tie</small></button>
+      <button class="gp" data-g="quiz"><div class="gp-art art-quiz"><span>?!</span></div><b>Quiz Battle</b><small>Your questions · up to 30 players</small></button>
     </div>
 
     <div class="lobby-grid">
@@ -42,7 +43,11 @@
           <label>Max bet <input id="maxBet" type="number" min="1" value="500"></label>
           <label>Buy-in <input id="bankStack" type="number" min="1" value="1000"></label>
         </div>
-        <label>Your dealer</label>
+        <div class="hidden" id="quizFields">
+          <label>Quiz title <input id="quizTitle" maxlength="60" placeholder="e.g. Friday Night Trivia"></label>
+          <p class="note">You'll add your questions and pictures on the next screen, while friends join with the link.</p>
+        </div>
+        <label id="dealerLabel">Your dealer</label>
         <div class="dealer-pick" id="dealerPick">
           <button type="button" class="dp on" data-d="lyra"><div class="dp-art" id="artLyra"></div><span>Lyra</span></button>
           <button type="button" class="dp" data-d="raprap"><div class="dp-art" id="artRaprap"></div><span>Raprap</span></button>
@@ -78,7 +83,10 @@
     document.querySelectorAll('.gp').forEach(b => b.classList.toggle('on', b.dataset.g === game));
     document.querySelectorAll('.dp').forEach(b => b.classList.toggle('on', b.dataset.d === dealer));
     $('holdemFields').classList.toggle('hidden', game !== 'holdem');
-    $('bankFields').classList.toggle('hidden', game === 'holdem');
+    $('bankFields').classList.toggle('hidden', game === 'holdem' || game === 'quiz');
+    $('quizFields').classList.toggle('hidden', game !== 'quiz');
+    $('dealerPick').classList.toggle('hidden', game === 'quiz');
+    $('dealerLabel').classList.toggle('hidden', game === 'quiz');
   }
   $('gamePick').onclick = e => { const b = e.target.closest('.gp'); if (b) { game = b.dataset.g; pick(); } };
   $('dealerPick').onclick = e => { const b = e.target.closest('.dp'); if (b) { dealer = b.dataset.d; pick(); } };
@@ -90,6 +98,7 @@
     localStorage.hasteLastGame = game; localStorage.hasteDealer = dealer;
     const body = game === 'holdem'
       ? { sb: $('sb').value, bb: $('bb').value, startingStack: $('stack').value }
+      : game === 'quiz' ? { title: $('quizTitle').value.trim() }
       : { minBet: $('minBet').value, maxBet: $('maxBet').value, startingStack: $('bankStack').value };
     const r = await fetch('/api/create', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
