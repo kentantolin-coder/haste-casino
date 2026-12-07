@@ -10,6 +10,10 @@
   const JUMP_V = 340, GRAV = 1250; // about half a second in the air, 46 units high
   const COLORS = ['#ff5a5a', '#ff9f1c', '#ffd23f', '#7bd35a', '#2ec4b6', '#3a86ff', '#8e6cff', '#ff6fb5', '#f4f1de', '#6b4f3a', '#3d405b', '#00b4d8'];
   const HATS = ['none', 'cap', 'beanie', 'propeller', 'horns', 'bunny', 'chef', 'flower', 'halo', 'tophat'];
+  // the people you play as: an outfit (hero), a skin tone and an accent colour; hats go on the Runner
+  const HEROES = ['runner', 'knight', 'ninja', 'wizard', 'pirate', 'robot', 'viking', 'astronaut', 'ranger'];
+  const HERO_NAMES = { runner: 'Runner', knight: 'Knight', ninja: 'Ninja', wizard: 'Wizard', pirate: 'Pirate', robot: 'Robot', viking: 'Viking', astronaut: 'Astronaut', ranger: 'Ranger' };
+  const SKINS = ['#f6d7c3', '#eabf9a', '#c98e62', '#9a6440', '#6b4129', '#4a2c1c'];
 
   const MODES = {
     lights: { name: 'Red Light, Green Light', icon: '🚦', kind: 'race', time: 80000,
@@ -320,8 +324,8 @@
   }
 
   // ----- Hook Arena: a round platform with a lava pit that grows -----
-  const HOOK = { cx: 700, cy: 700, r: 560, range: 470, pull: 720 };
-  function hookPit(t) { return Math.min(330, 110 + Math.max(0, t) / 1000 * 2.2); }
+  const HOOK = { cx: 700, cy: 700, r: 560, range: 480, pull: 980 };
+  function hookPit(t) { return Math.min(420, 110 + Math.max(0, t) / 1000 * 3.6); } // 110 → 420 over about 86 s
 
   // ----- Bomb Tag arena -----
   const BOMB = { w: 1600, h: 1100, pillars: [{ x: 420, y: 330, r: 62 }, { x: 1180, y: 330, r: 62 }, { x: 420, y: 770, r: 62 }, { x: 1180, y: 770, r: 62 }, { x: 800, y: 550, r: 85 }] };
@@ -379,6 +383,6 @@
     return out;
   }
 
-  return { RUN, runWall, runTrack, runCollide, runPit, BOWL, bowlBalls, bowlAt, AVA, avaRocks, avaAt, HOOK, hookPit, FIELD, HILL, hillAt, COIN, METEOR, meteors, POINTS, GLASS, glassAt, JUMP, jumpAngle, jumpBars, R, SPEED, DASH, DASH_CD, JUMP_V, GRAV, COLORS, HATS, MODES, PRE, PLAYLISTS, SYMBOLS, rng, lightSchedule, lightAt,
+  return { HEROES, HERO_NAMES, SKINS, RUN, runWall, runTrack, runCollide, runPit, BOWL, bowlBalls, bowlAt, AVA, avaRocks, avaAt, HOOK, hookPit, FIELD, HILL, hillAt, COIN, METEOR, meteors, POINTS, GLASS, glassAt, JUMP, jumpAngle, jumpBars, R, SPEED, DASH, DASH_CD, JUMP_V, GRAV, COLORS, HATS, MODES, PRE, PLAYLISTS, SYMBOLS, rng, lightSchedule, lightAt,
     HEX, hexes, hexAt, CELL, GRID, cellAt, ACX, ACY, arenaRadius, course, courseCollide, sweeperAngle, wallGap, pusherY, layout, spawns, COURSE_H, SECTION_W };
 });

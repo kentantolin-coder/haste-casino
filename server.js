@@ -112,8 +112,9 @@ function broadcast(g) {
     const kind = g.type;
     if (g.result && rankedRound.get(g.id) !== g.result.id) {
       rankedRound.set(g.id, g.result.id);
-      g.promoted = rankings.applyParty(kind, g.result) || {};
-      g.counted = g.result.standings.length >= 2;
+      const ranked = g.rankedResult ? g.rankedResult() : g.result; // bots never go into the Hall of Fame
+      g.promoted = rankings.applyParty(kind, ranked) || {};
+      g.counted = ranked.standings.length >= 2;
     }
     let badges = null;
     if ((g.phase === 'final' || g.phase === 'results') && g.result) {
@@ -228,6 +229,13 @@ io.on('connection', socket => {
   socket.on('ry:act', () => { if (game && isRoyale(game)) game.act(pid()); });
   socket.on('ry:look', look => run(g => (isRoyale(g) ? g.setLook(pid(), look || {}) : null)));
   socket.on('ry:settings', st => run(host(g => (isRoyale(g) ? g.setSettings(st || {}) : null))));
+  socket.on('ry:bots', d => run(host(g => {
+    if (!isRoyale(g) || !d || typeof d !== 'object') return null;
+    if (typeof d.skill === 'string') g.setBotSkill(d.skill);
+    if (d.clear) return g.removeBots();
+    if (d.add) return g.addBots(d.add);
+    return null;
+  })));
 
   // bingo
   socket.on('bingo:claim', () => run(g => (isBingo(g) ? g.claim(pid()) : null)));

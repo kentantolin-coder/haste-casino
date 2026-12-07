@@ -64,7 +64,12 @@ Play chips only. There is no real money anywhere in the app.
 
 ## Party Royale
 - **Controls**: WASD or the arrow keys to move (on a phone, drag on the left side of the screen), Space or JUMP to jump,
-  Shift or DIVE to dive. A dive knocks nearby players back.
+  Shift or DIVE to dive. A dive knocks nearby players back. **Every player can change their keys** (⌨️ Change keys in the lobby,
+  or the ⌨️ button in a game): two keys per action, saved in that browser.
+- **Your hero**: pick one of 9 people to play as (Runner, Knight, Ninja, Wizard, Pirate, Robot, Viking, Astronaut, Ranger), a skin
+  tone and an accent colour. The Runner can also wear a hat. Heroes run, jump, flail when hit and face the way they move.
+- **Play with bots**: the host can add computer players (+1, +5, fill to 30, remove all) and set them to Easy, Normal or Hard.
+  Bots play every mini-game on the server, see only what a player could see, and never go into the Hall of Fame.
 - **Rounds**:
   - 🚦 **Red Light, Green Light**: run while the stone owl looks away, freeze when its eyes glow red. The first few across the line go through.
   - 💣 **Bomb Tag**: touch someone to pass your bomb. Whoever holds one when the fuse runs out is out.
@@ -88,7 +93,7 @@ Play chips only. There is no real money anywhere in the app.
     A round that couldn't send anyone home (only the final group is left) is skipped.
   - ⭐ **Highest score**: nobody goes home. Everyone plays every round and earns points for their placing (12, 10, 8, 7, 6, 5, 4, 3, 2, then 1).
     The most points after the final wins.
-- Each player picks a bean colour and hat in the lobby. Players who are out, or who join mid-game, watch and can switch who they follow.
+- Players who are out, or who join mid-game, watch and can switch who they follow.
 - Results go into the Hall of Fame (`/leaderboard#royale`), with titles from Stumbler to Last One Standing.
 
 ## Sketch Clash

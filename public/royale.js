@@ -11,6 +11,59 @@ let coins = [];              // Coin Rush: [id, x, y]
 let hooks = [];              // Hook Arena: hooks in flight
 let craters = [];            // Meteor Shower: where meteors landed, to draw scorch marks
 const keys = {};
+
+// ---------- key bindings: each player picks their own, saved in this browser ----------
+const ACTIONS = [['up', 'Move up'], ['down', 'Move down'], ['left', 'Move left'], ['right', 'Move right'], ['jump', 'Jump'], ['dive', 'Dive / hook']];
+const DEFAULT_BINDS = { up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], jump: ['Space', 'KeyK'], dive: ['ShiftLeft', 'KeyJ'] };
+const BIND_KEY = 'haste-royale-keys';
+function loadBinds() {
+  try {
+    const b = JSON.parse(localStorage.getItem(BIND_KEY) || 'null');
+    if (b && ACTIONS.every(([a]) => Array.isArray(b[a]) && b[a].length === 2 && b[a].every(k => k === null || typeof k === 'string'))) return b;
+  } catch { /* fall back to the defaults */ }
+  return JSON.parse(JSON.stringify(DEFAULT_BINDS));
+}
+let binds = loadBinds(), capture = null;
+const saveBinds = () => { try { localStorage.setItem(BIND_KEY, JSON.stringify(binds)); } catch { /* private mode */ } };
+const held = a => binds[a].some(k => k && keys[k]);
+const actionOf = code => (ACTIONS.find(([a]) => binds[a].includes(code)) || [])[0];
+function keyName(code) {
+  if (!code) return '—';
+  const M = { Space: 'Space', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', ShiftLeft: 'L-Shift', ShiftRight: 'R-Shift', ControlLeft: 'L-Ctrl', ControlRight: 'R-Ctrl',
+    AltLeft: 'L-Alt', AltRight: 'R-Alt', Enter: 'Enter', Tab: 'Tab', CapsLock: 'Caps', Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\' };
+  if (M[code]) return M[code];
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code.startsWith('Digit')) return code.slice(5);
+  if (code.startsWith('Numpad')) return 'Num ' + code.slice(6);
+  return code;
+}
+const keysHint = () => `${['up', 'left', 'down', 'right'].map(a => keyName(binds[a][0])).join('')} move · ${keyName(binds.jump[0])} jump · ${keyName(binds.dive[0])} dive`;
+function controlsHTML() {
+  return `<div class="ry-modal-card glass"><h2>⌨️ Controls</h2>
+    <p class="muted small">Click a key, then press the new key. Backspace clears it, Esc cancels. Saved on this device only.</p>
+    <table class="ry-binds">${ACTIONS.map(([a, n]) => `<tr><td>${n}</td>${[0, 1].map(i => `<td><button type="button" class="ry-bind ${capture && capture.a === a && capture.i === i ? 'wait' : ''}" data-bind="${a}" data-slot="${i}">${capture && capture.a === a && capture.i === i ? 'Press a key…' : esc(keyName(binds[a][i]))}</button></td>`).join('')}</tr>`).join('')}</table>
+    <div class="ry-modal-btns"><button type="button" class="btn" id="ryBindReset">Reset to defaults</button><button type="button" class="btn primary" id="ryBindDone">Done</button></div></div>`;
+}
+function openControls() {
+  let m = $('ryControls');
+  if (!m) { m = document.createElement('div'); m.id = 'ryControls'; m.className = 'ry-modal'; document.body.appendChild(m); m.addEventListener('click', e => { if (e.target === m) closeControls(); }); }
+  m.innerHTML = controlsHTML();
+  m.querySelectorAll('[data-bind]').forEach(b => b.onclick = () => { capture = { a: b.dataset.bind, i: +b.dataset.slot }; openControls(); });
+  $('ryBindReset').onclick = () => { binds = JSON.parse(JSON.stringify(DEFAULT_BINDS)); saveBinds(); capture = null; openControls(); refreshHints(); };
+  $('ryBindDone').onclick = closeControls;
+}
+function closeControls() { capture = null; const m = $('ryControls'); if (m) m.remove(); refreshHints(); }
+function refreshHints() {
+  document.querySelectorAll('.ry-keys span').forEach(e => { e.textContent = keysHint(); });
+  const h = $('ryHowKeys'); if (h) h.innerHTML = howKeysHTML();
+}
+function howKeysHTML() {
+  const two = a => binds[a].filter(Boolean).map(k => `<kbd>${esc(keyName(k))}</kbd>`).join(' or ') || '<i>none</i>';
+  return `<li><b>Move</b>: ${['up', 'left', 'down', 'right'].map(a => `<kbd>${esc(keyName(binds[a][0]))}</kbd>`).join('')} (or ${['up', 'left', 'down', 'right'].map(a => `<kbd>${esc(keyName(binds[a][1]))}</kbd>`).join('')}). On a phone, drag anywhere on the left side of the screen.</li>
+    <li><b>Jump</b>: ${two('jump')} or the JUMP button. Jump over spinning bars and gaps.</li>
+    <li><b>Dive</b>: ${two('dive')} or the DIVE button. A dive knocks nearby players back (in Hook Arena it throws your hook).</li>
+    <li>Once you are out you can keep watching the rest of the tournament.</li>`;
+}
 const joy = { id: null, ox: 0, oy: 0, x: 0, y: 0 };
 let jumpQ = false, diveQ = false, spect = null, sendAt = 0, lastFrame = performance.now(), shake = 0, flash = null;
 const cam = { x: 0, y: 0, s: 1 };
@@ -88,70 +141,181 @@ function drawHat(c, hat, R, color, t, fx) {
   c.restore();
 }
 
-// b: { x, y, z, f, color, hat, walk, me, bomb, name, alpha, scale, stun, t }
+// ---------- people ----------
+// What each hero wears. col is the player's accent colour, skin their skin tone.
+function heroLook(h, col, skin) {
+  const L = { skin, shirt: col, pants: '#2d3a5a', shoes: '#f4f1de', hair: '#4a2f1f', sleeve: col, legs: true };
+  if (h === 'knight') Object.assign(L, { shirt: '#b9c2cf', sleeve: '#a3adbb', pants: '#7f8a99', shoes: '#5c6573', hair: null, cape: col });
+  else if (h === 'ninja') Object.assign(L, { shirt: '#22232b', sleeve: '#22232b', pants: '#22232b', shoes: '#15161b', hair: '#22232b', belt: col });
+  else if (h === 'wizard') Object.assign(L, { shirt: col, sleeve: col, pants: shade(col, -0.25), shoes: '#4b3621', hair: '#e8e4dc', robe: true });
+  else if (h === 'pirate') Object.assign(L, { shirt: '#f4f1de', stripes: col, sleeve: '#f4f1de', pants: '#3b2a1c', shoes: '#1d1410', hair: '#2b1b12' });
+  else if (h === 'robot') Object.assign(L, { skin: '#aab4c0', shirt: '#8e99a8', sleeve: '#7b8696', pants: '#6b7584', shoes: '#4b5360', hair: null, panel: col });
+  else if (h === 'viking') Object.assign(L, { shirt: col, sleeve: col, vest: '#7a5a3a', pants: '#5a4632', shoes: '#3b2a1c', hair: '#c4602a', beard: '#c4602a' });
+  else if (h === 'astronaut') Object.assign(L, { shirt: '#eef1f5', sleeve: '#e1e6ec', pants: '#e1e6ec', shoes: '#9aa3ae', hair: null, panel: col });
+  else if (h === 'ranger') Object.assign(L, { shirt: '#4f6b3a', sleeve: '#4f6b3a', pants: '#5b4a33', shoes: '#3b2a1c', hair: '#6b4a2a', hood: col });
+  return L;
+}
+
+// b: { x, y, z, f, color, hat, hero, skin, walk, run, me, bomb, alpha, scale, stun, t }
 function drawBean(c, b) {
-  const s = b.scale || 1, R = RS.R * s, air = Math.min(0.5, b.z / 90);
+  const s = b.scale || 1, R = RS.R * s, air = Math.min(0.5, b.z / 90), t = b.t || 0;
+  const hero = b.hero || 'runner', L = heroLook(hero, b.color, b.skin || RS.SKINS[1]);
   c.save();
   c.globalAlpha = b.alpha == null ? 1 : b.alpha;
   c.fillStyle = 'rgba(0,0,0,.28)';
-  c.beginPath(); c.ellipse(b.x, b.y + R * 0.15, R * (1 - air), R * 0.5 * (1 - air), 0, 0, TAU); c.fill();
-  if (b.me) { c.strokeStyle = 'rgba(255,226,122,.85)'; c.lineWidth = 2.5; c.beginPath(); c.ellipse(b.x, b.y + R * 0.15, R * 1.25, R * 0.62, 0, 0, TAU); c.stroke(); }
+  c.beginPath(); c.ellipse(b.x, b.y + R * 0.1, R * 0.8 * (1 - air), R * 0.36 * (1 - air), 0, 0, TAU); c.fill();
+  if (b.me) { c.strokeStyle = 'rgba(255,226,122,.85)'; c.lineWidth = 2.5; c.beginPath(); c.ellipse(b.x, b.y + R * 0.1, R * 1.15, R * 0.55, 0, 0, TAU); c.stroke(); }
   c.translate(b.x, b.y - b.z * s);
-  const moving = Math.abs(Math.sin(b.walk || 0));
-  const bob = moving * 2.2 * s;
   const fx = Math.cos(b.f), fy = Math.sin(b.f);
-  // feet
-  c.fillStyle = shade(b.color, -0.5);
-  const step = Math.sin(b.walk || 0) * 4 * s;
-  c.beginPath(); c.ellipse(-6 * s + fx * step * 0.5, R * 0.12 + fy * step * 0.4, 5.5 * s, 3.6 * s, 0, 0, TAU); c.fill();
-  c.beginPath(); c.ellipse(6 * s - fx * step * 0.5, R * 0.12 - fy * step * 0.4, 5.5 * s, 3.6 * s, 0, 0, TAU); c.fill();
+  const side = Math.abs(fx) > 0.6, dir = fx >= 0 ? 1 : -1, back = !side && fy < 0;
+  const w = b.walk || 0, amp = b.run ? 1 : 0, sw = Math.sin(w) * amp, inAir = b.z > 3;
+  const bob = amp * Math.abs(Math.cos(w)) * 1.6 * s;
   c.translate(0, -bob);
-  // body: a squashy bean
-  const sq = b.z > 0 ? 1.06 : 1 - moving * 0.03;
-  const g = c.createRadialGradient(-R * 0.35, -R * 1.05, R * 0.15, 0, -R * 0.55, R * 1.35);
-  g.addColorStop(0, shade(b.color, 0.45)); g.addColorStop(0.55, b.color); g.addColorStop(1, shade(b.color, -0.35));
-  c.fillStyle = g;
-  c.beginPath(); c.ellipse(0, -R * 0.55, R * 0.9 / sq, R * 1.1 * sq, 0, 0, TAU); c.fill();
-  c.lineWidth = 2 * s; c.strokeStyle = 'rgba(0,0,0,.35)'; c.stroke();
-  // little arms
-  c.fillStyle = shade(b.color, -0.12);
-  for (const sd of [-1, 1]) { c.beginPath(); c.ellipse(sd * R * 0.88, -R * 0.38 + (sd * step * 0.25), R * 0.2, R * 0.3, sd * 0.4, 0, TAU); c.fill(); c.stroke(); }
-  // face, unless walking away from the camera
-  if (fy > -0.6) {
-    const cx = fx * R * 0.42, cy = -R * 0.8 + fy * R * 0.12, sep = R * (0.18 + 0.14 * Math.max(0, fy) + 0.06);
-    c.fillStyle = 'rgba(255,255,255,.22)';
-    c.beginPath(); c.ellipse(cx, cy + 1, R * 0.55, R * 0.32, 0, 0, TAU); c.fill();
-    for (const sd of [-1, 1]) {
-      const ex = cx + sd * sep;
-      if (b.stun) {
-        c.strokeStyle = '#1b1b1b'; c.lineWidth = 2 * s;
-        c.beginPath(); c.moveTo(ex - 3 * s, cy - 3 * s); c.lineTo(ex + 3 * s, cy + 3 * s); c.moveTo(ex + 3 * s, cy - 3 * s); c.lineTo(ex - 3 * s, cy + 3 * s); c.stroke();
-      } else {
-        c.fillStyle = '#fff'; c.beginPath(); c.ellipse(ex, cy, R * 0.17, R * 0.22, 0, 0, TAU); c.fill();
-        c.fillStyle = '#1b1b1b'; c.beginPath(); c.arc(ex + fx * 1.6 * s, cy + fy * 1.6 * s + 0.5, R * 0.1, 0, TAU); c.fill();
-      }
-    }
-    c.fillStyle = 'rgba(255,120,140,.45)';
-    for (const sd of [-1, 1]) { c.beginPath(); c.ellipse(cx + sd * (sep + R * 0.22), cy + R * 0.28, R * 0.11, R * 0.06, 0, 0, TAU); c.fill(); }
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  const outline = 'rgba(0,0,0,.35)';
+  const limb = (x1, y1, x2, y2, col, wd, kx = 0) => {
+    c.strokeStyle = outline; c.lineWidth = wd + 2 * s; c.beginPath(); c.moveTo(x1, y1); c.quadraticCurveTo((x1 + x2) / 2 + kx, (y1 + y2) / 2, x2, y2); c.stroke();
+    c.strokeStyle = col; c.lineWidth = wd; c.beginPath(); c.moveTo(x1, y1); c.quadraticCurveTo((x1 + x2) / 2 + kx, (y1 + y2) / 2, x2, y2); c.stroke();
+  };
+  const hipY = -R * 0.95, shY = -R * 1.9, headY = -R * 2.42, hr = R * 0.46;
+  const bodyW = side ? R * 0.52 : R * 0.8;
+  // cape or hood cloth behind the body
+  if (L.cape || L.hood) {
+    const cl = L.cape || L.hood, sway = Math.sin(t * 4 + w) * 2 * s - (side ? dir * (amp * 5 + 2) * s : 0);
+    c.fillStyle = shade(cl, -0.15); c.strokeStyle = outline; c.lineWidth = 1.5 * s;
+    c.beginPath(); c.moveTo(-bodyW * 0.55, shY); c.lineTo(bodyW * 0.55, shY); c.lineTo(bodyW * 0.75 + sway, hipY + R * (L.cape ? 0.55 : 0.2)); c.lineTo(-bodyW * 0.75 + sway, hipY + R * (L.cape ? 0.55 : 0.2)); c.closePath();
+    if (back || side) { c.fill(); c.stroke(); }
   }
-  drawHat(c, b.hat, R, b.color, b.t || 0, fx);
+  // legs and feet
+  const legW = R * 0.27;
+  const legs = [-1, 1].map(k => {
+    let hx, fx2, fy2, knee = 0;
+    if (inAir) { hx = side ? 0 : k * R * 0.18; fx2 = side ? dir * (k > 0 ? R * 0.35 : -R * 0.1) : k * R * 0.3; fy2 = -R * 0.3; knee = side ? dir * R * 0.25 : k * R * 0.12; }
+    else if (side) { hx = 0; fx2 = dir * k * sw * R * 0.5; fy2 = -Math.max(0, k * Math.cos(w) * amp) * R * 0.2; knee = dir * R * 0.12 * amp; }
+    else { hx = k * R * 0.18; fx2 = k * R * 0.22; fy2 = -Math.max(0, k * sw) * R * 0.25; }
+    return { k, hx, fx2, fy2, knee };
+  });
+  if (!L.robe || true) {
+    for (const g of legs.sort((a, b2) => (side ? (a.k * sw) - (b2.k * sw) : 0))) {
+      limb(g.hx, hipY, g.fx2, g.fy2 - R * 0.05, L.pants, legW, g.knee);
+      c.fillStyle = L.shoes; c.strokeStyle = outline; c.lineWidth = 1.2 * s;
+      c.beginPath(); c.ellipse(g.fx2 + (side ? dir * R * 0.08 : 0), g.fy2 - R * 0.02, side ? R * 0.2 : R * 0.15, R * 0.1, 0, 0, TAU); c.fill(); c.stroke();
+    }
+  }
+  // arms: swing against the legs, up in the air when jumping, flailing when hit
+  const arm = k => {
+    const sx = side ? 0 : k * bodyW * 0.55;
+    let hx, hy;
+    if (b.stun) { hx = sx + k * R * 0.5; hy = shY - R * 0.5 + Math.sin(t * 30 + k) * R * 0.2; }
+    else if (inAir) { hx = side ? dir * R * 0.35 * k : sx + k * R * 0.35; hy = shY - R * 0.55; }
+    else if (side) { hx = -dir * k * sw * R * 0.45; hy = shY + R * 0.72; }
+    else { hx = sx + k * R * 0.12; hy = shY + R * 0.75 + (k * sw) * R * 0.12; }
+    return { sx, hx, hy };
+  };
+  const drawArm = k => { const a = arm(k); limb(a.sx, shY + R * 0.08, a.hx, a.hy, L.sleeve, R * 0.22, side ? -dir * R * 0.08 : 0); c.fillStyle = hero === 'robot' || hero === 'astronaut' || hero === 'knight' ? L.shoes : L.skin; c.beginPath(); c.arc(a.hx, a.hy, R * 0.13, 0, TAU); c.fill(); };
+  if (side) drawArm(-1); // far arm behind
+  // torso
+  c.fillStyle = L.shirt; c.strokeStyle = outline; c.lineWidth = 1.6 * s;
+  if (L.robe) { c.beginPath(); c.moveTo(-bodyW * 0.5, shY); c.lineTo(bodyW * 0.5, shY); c.lineTo(bodyW * 0.8, -R * 0.25); c.lineTo(-bodyW * 0.8, -R * 0.25); c.closePath(); c.fill(); c.stroke(); }
+  else { c.beginPath(); c.roundRect(-bodyW / 2, shY, bodyW, hipY - shY + R * 0.12, R * 0.22); c.fill(); c.stroke(); }
+  if (L.stripes) { c.save(); c.clip(); c.fillStyle = L.stripes; for (let y = shY + R * 0.15; y < hipY; y += R * 0.26) c.fillRect(-bodyW, y, bodyW * 2, R * 0.1); c.restore(); }
+  if (L.vest) { c.fillStyle = L.vest; c.fillRect(-bodyW / 2, shY + R * 0.05, bodyW * (side ? 1 : 0.28), hipY - shY); if (!side) c.fillRect(bodyW / 2 - bodyW * 0.28, shY + R * 0.05, bodyW * 0.28, hipY - shY); }
+  if (L.panel && !back) { c.fillStyle = L.panel; c.beginPath(); c.roundRect(-bodyW * 0.28 + (side ? dir * R * 0.08 : 0), shY + R * 0.25, bodyW * 0.56, R * 0.35, 3 * s); c.fill(); c.fillStyle = 'rgba(255,255,255,.6)'; c.fillRect(-bodyW * 0.18 + (side ? dir * R * 0.08 : 0), shY + R * 0.33, bodyW * 0.12, R * 0.08); }
+  if (L.belt) { c.fillStyle = L.belt; c.fillRect(-bodyW / 2, hipY - R * 0.18, bodyW, R * 0.14); }
+  if (hero === 'runner' && !back && !side) { c.fillStyle = 'rgba(255,255,255,.85)'; c.font = `900 ${Math.round(R * 0.42)}px Inter, sans-serif`; c.textAlign = 'center'; c.fillText('★', 0, shY + R * 0.6); }
+  if (L.cape && !back && !side) { c.fillStyle = L.cape; for (const k of [-1, 1]) { c.beginPath(); c.arc(k * bodyW * 0.45, shY + R * 0.08, R * 0.13, 0, TAU); c.fill(); } }
+  if (hero === 'ranger' && (back || side)) { c.fillStyle = '#7a4b22'; c.fillRect(-R * 0.1 - (side ? dir * R * 0.2 : 0), shY - R * 0.15, R * 0.2, R * 0.75); c.fillStyle = '#e63946'; c.fillRect(-R * 0.08 - (side ? dir * R * 0.2 : 0), shY - R * 0.28, R * 0.06, R * 0.16); c.fillRect(R * 0.02 - (side ? dir * R * 0.2 : 0), shY - R * 0.3, R * 0.06, R * 0.18); }
+  if (!side) { drawArm(-1); drawArm(1); } else drawArm(1);
+  // neck and head
+  const hx = side ? dir * R * 0.05 : 0;
+  c.fillStyle = L.skin; c.fillRect(hx - R * 0.1, shY - R * 0.2, R * 0.2, R * 0.25);
+  if (hero === 'robot') {
+    c.fillStyle = '#b7c0cc'; c.strokeStyle = outline; c.lineWidth = 1.6 * s;
+    c.beginPath(); c.roundRect(hx - hr, headY - hr * 0.9, hr * 2, hr * 1.8, hr * 0.35); c.fill(); c.stroke();
+    if (!back) { c.fillStyle = '#1d2733'; c.beginPath(); c.roundRect(hx - hr * 0.75 + (side ? dir * hr * 0.25 : 0), headY - hr * 0.45, hr * (side ? 1.1 : 1.5), hr * 0.8, hr * 0.2); c.fill();
+      c.fillStyle = b.stun ? '#ff5a5a' : '#5affd2'; for (const k of side ? [1] : [-1, 1]) { c.beginPath(); c.arc(hx + (side ? dir * hr * 0.35 : k * hr * 0.32), headY - hr * 0.05, hr * 0.13, 0, TAU); c.fill(); } }
+    c.strokeStyle = '#555'; c.lineWidth = 2 * s; c.beginPath(); c.moveTo(hx, headY - hr * 0.9); c.lineTo(hx, headY - hr * 1.5); c.stroke();
+    c.fillStyle = Math.sin(t * 6) > 0 ? L.panel : shade(L.panel, 0.5); c.beginPath(); c.arc(hx, headY - hr * 1.6, hr * 0.2, 0, TAU); c.fill();
+  } else {
+    c.fillStyle = L.skin; c.strokeStyle = outline; c.lineWidth = 1.6 * s;
+    c.beginPath(); c.arc(hx, headY, hr, 0, TAU); c.fill(); c.stroke();
+    // hair
+    if (L.hair) {
+      c.fillStyle = L.hair;
+      if (back) { c.beginPath(); c.arc(hx, headY, hr, 0, TAU); c.fill(); }
+      else if (side) { c.beginPath(); if (dir > 0) c.arc(hx, headY, hr, Math.PI * 0.7, Math.PI * 1.9); else c.arc(hx, headY, hr, Math.PI * 1.1, Math.PI * 2.3); c.closePath(); c.fill(); }
+      else { c.beginPath(); c.arc(hx, headY - hr * 0.12, hr * 0.98, Math.PI * 1.02, Math.PI * 1.98); c.closePath(); c.fill(); }
+    }
+    // face
+    if (!back) {
+      const ex = side ? [hx + dir * hr * 0.45] : [hx - hr * 0.36 + fx * hr * 0.15, hx + hr * 0.36 + fx * hr * 0.15], ey = headY + hr * 0.05;
+      const ninja = hero === 'ninja';
+      if (ninja) { c.fillStyle = '#22232b'; c.beginPath(); c.arc(hx, headY, hr, 0, TAU); c.fill(); c.fillStyle = L.skin; c.beginPath(); c.roundRect(hx - hr * 0.8 + (side ? dir * hr * 0.4 : 0), ey - hr * 0.25, hr * (side ? 0.8 : 1.6), hr * 0.45, hr * 0.2); c.fill(); }
+      for (const x of ex) {
+        if (b.stun) { c.strokeStyle = '#1b1b1b'; c.lineWidth = 1.6 * s; c.beginPath(); c.moveTo(x - hr * 0.13, ey - hr * 0.13); c.lineTo(x + hr * 0.13, ey + hr * 0.13); c.moveTo(x + hr * 0.13, ey - hr * 0.13); c.lineTo(x - hr * 0.13, ey + hr * 0.13); c.stroke(); }
+        else { c.fillStyle = '#1b1b1b'; c.beginPath(); c.ellipse(x, ey, hr * 0.11, hr * 0.15, 0, 0, TAU); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(x + hr * 0.04, ey - hr * 0.05, hr * 0.04, 0, TAU); c.fill(); }
+      }
+      if (hero === 'pirate') { c.fillStyle = '#111'; const px = side ? ex[0] : ex[1]; c.beginPath(); c.arc(px, ey, hr * 0.2, 0, TAU); c.fill(); c.strokeStyle = '#111'; c.lineWidth = 1.2 * s; c.beginPath(); c.moveTo(hx - hr, headY - hr * 0.35); c.lineTo(hx + hr, headY - hr * 0.1); c.stroke(); }
+      if (!ninja) {
+        c.strokeStyle = 'rgba(80,30,20,.8)'; c.lineWidth = 1.3 * s; c.beginPath();
+        const mx = side ? hx + dir * hr * 0.5 : hx + fx * hr * 0.15;
+        if (b.stun || inAir) c.arc(mx, headY + hr * 0.45, hr * 0.12, 0, TAU); else c.arc(mx, headY + hr * 0.3, hr * 0.2, 0.2 * Math.PI, 0.8 * Math.PI);
+        c.stroke();
+        if (!side) { c.fillStyle = 'rgba(255,120,140,.35)'; for (const k of [-1, 1]) { c.beginPath(); c.arc(hx + k * hr * 0.55, headY + hr * 0.3, hr * 0.14, 0, TAU); c.fill(); } }
+      }
+      if (L.beard || hero === 'wizard') { c.fillStyle = L.beard || '#e8e4dc'; c.beginPath(); c.moveTo(hx - hr * (side ? 0.1 : 0.6) + (side ? dir * hr * 0.2 : 0), headY + hr * 0.45); c.quadraticCurveTo(hx + (side ? dir * hr * 0.5 : 0), headY + hr * (hero === 'wizard' ? 1.9 : 1.4), hx + hr * (side ? 0.1 : 0.6) + (side ? dir * hr * 0.6 : 0), headY + hr * 0.45); c.fill(); }
+    }
+    // headgear
+    c.strokeStyle = outline; c.lineWidth = 1.5 * s;
+    if (hero === 'knight') {
+      c.fillStyle = '#c9d1dc'; c.beginPath(); c.arc(hx, headY - hr * 0.05, hr * 1.05, Math.PI, 0); c.lineTo(hx + hr * 1.05, headY + hr * 0.6); c.lineTo(hx - hr * 1.05, headY + hr * 0.6); c.closePath(); c.fill(); c.stroke();
+      if (!back) { c.fillStyle = '#1d2733'; c.fillRect(hx - hr * (side ? 0.1 : 0.75) + (side ? dir * hr * 0.3 : 0), headY - hr * 0.05, hr * (side ? 0.8 : 1.5), hr * 0.22); }
+      c.fillStyle = b.color; c.beginPath(); c.ellipse(hx - (side ? dir * hr * 0.4 : 0), headY - hr * 1.2, hr * (side ? 0.6 : 0.25), hr * 0.35, side ? -dir * 0.4 : 0, 0, TAU); c.fill();
+    } else if (hero === 'ninja') {
+      c.fillStyle = L.belt; c.fillRect(hx - hr, headY - hr * 0.55, hr * 2, hr * 0.22);
+      const tail = side ? -dir : 1; c.beginPath(); c.moveTo(hx + tail * hr * 0.8, headY - hr * 0.45); c.lineTo(hx + tail * hr * (1.7 + Math.sin(t * 8) * 0.15), headY - hr * (0.2 + Math.sin(t * 6) * 0.15)); c.lineTo(hx + tail * hr * 0.8, headY - hr * 0.3); c.fill();
+    } else if (hero === 'wizard') {
+      c.fillStyle = b.color; c.beginPath(); c.ellipse(hx, headY - hr * 0.55, hr * 1.25, hr * 0.28, 0, 0, TAU); c.fill(); c.stroke();
+      c.beginPath(); c.moveTo(hx - hr * 0.75, headY - hr * 0.6); c.quadraticCurveTo(hx + hr * 0.2, headY - hr * 1.8, hx - (side ? dir : 1) * hr * 0.4, headY - hr * 2.4); c.lineTo(hx + hr * 0.75, headY - hr * 0.6); c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = '#ffe27a'; c.font = `${Math.round(hr * 0.6)}px serif`; c.textAlign = 'center'; c.fillText('★', hx, headY - hr * 0.9);
+    } else if (hero === 'pirate') {
+      c.fillStyle = b.color; c.beginPath(); c.arc(hx, headY - hr * 0.1, hr * 1.02, Math.PI * 1.05, Math.PI * 1.95); c.closePath(); c.fill(); c.stroke();
+      c.beginPath(); c.moveTo(hx - (side ? dir : 1) * hr * 0.9, headY - hr * 0.3); c.lineTo(hx - (side ? dir : 1) * hr * 1.45, headY - hr * 0.05); c.lineTo(hx - (side ? dir : 1) * hr * 1.3, headY + hr * 0.25); c.closePath(); c.fill();
+    } else if (hero === 'viking') {
+      c.fillStyle = '#9aa3ae'; c.beginPath(); c.arc(hx, headY - hr * 0.1, hr * 1.02, Math.PI, 0); c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = '#f1e9da';
+      for (const k of side ? [-dir] : [-1, 1]) { c.beginPath(); c.moveTo(hx + k * hr * 0.75, headY - hr * 0.45); c.quadraticCurveTo(hx + k * hr * 1.6, headY - hr * 0.7, hx + k * hr * 1.35, headY - hr * 1.6); c.quadraticCurveTo(hx + k * hr * 1.15, headY - hr * 0.8, hx + k * hr * 0.55, headY - hr * 0.75); c.fill(); c.stroke(); }
+    } else if (hero === 'astronaut') {
+      c.fillStyle = 'rgba(160,200,255,.28)'; c.strokeStyle = '#d9dee5'; c.lineWidth = 3 * s; c.beginPath(); c.arc(hx, headY, hr * 1.3, 0, TAU); c.fill(); c.stroke();
+      c.fillStyle = 'rgba(255,255,255,.55)'; c.beginPath(); c.ellipse(hx - hr * 0.5, headY - hr * 0.6, hr * 0.3, hr * 0.15, -0.6, 0, TAU); c.fill();
+      c.fillStyle = L.panel; c.beginPath(); c.arc(hx + hr * 1.2, headY - hr * 0.4, hr * 0.15, 0, TAU); c.fill();
+    } else if (hero === 'ranger') {
+      c.fillStyle = L.hood; c.beginPath(); c.arc(hx, headY - hr * 0.05, hr * 1.12, Math.PI * 0.9, Math.PI * 2.1); c.quadraticCurveTo(hx + hr * 0.3, headY - hr * 1.7, hx - (side ? dir : 0.3) * hr * 0.9, headY - hr * 1.5); c.closePath(); c.fill(); c.stroke();
+      if (!back) { c.fillStyle = L.skin; c.beginPath(); c.arc(hx + (side ? dir * hr * 0.35 : 0), headY + hr * 0.12, hr * 0.62, 0, TAU); c.fill();
+        c.fillStyle = '#1b1b1b'; for (const x of side ? [hx + dir * hr * 0.55] : [hx - hr * 0.25, hx + hr * 0.25]) { c.beginPath(); c.ellipse(x, headY + hr * 0.05, hr * 0.1, hr * 0.14, 0, 0, TAU); c.fill(); } }
+    } else if (hero === 'runner') {
+      c.save(); c.translate(hx, headY - hr * 0.55 + R * 0.95 * 1.5); drawHat(c, b.hat, R * 0.95, b.color, t, side ? dir : fx); c.restore();
+    }
+  }
   if (b.bomb) {
-    const y = -R * 2.6, pulse = 1.35 + Math.sin((b.t || 0) * 14) * 0.1;
+    const y = -R * 3.6, pulse = 1.35 + Math.sin(t * 14) * 0.1;
     c.save(); c.translate(0, y); c.scale(pulse, pulse);
     c.fillStyle = '#1d1d24'; c.beginPath(); c.arc(0, 0, R * 0.55, 0, TAU); c.fill();
     c.fillStyle = 'rgba(255,255,255,.35)'; c.beginPath(); c.arc(-R * 0.18, -R * 0.2, R * 0.15, 0, TAU); c.fill();
     c.strokeStyle = '#c8a46b'; c.lineWidth = 2; c.beginPath(); c.moveTo(R * 0.25, -R * 0.45); c.quadraticCurveTo(R * 0.5, -R * 0.9, R * 0.15, -R * 1.0); c.stroke();
-    c.fillStyle = Math.sin((b.t || 0) * 40) > 0 ? '#ffd23f' : '#ff5a3a'; c.beginPath(); c.arc(R * 0.15, -R * 1.02, 3.2, 0, TAU); c.fill();
+    c.fillStyle = Math.sin(t * 40) > 0 ? '#ffd23f' : '#ff5a3a'; c.beginPath(); c.arc(R * 0.15, -R * 1.02, 3.2, 0, TAU); c.fill();
     c.restore();
   }
+  c.lineCap = 'butt'; c.lineJoin = 'miter';
   c.restore();
 }
+
 function drawName(c, x, y, z, name, mine, extra = '', bomb = false) {
   const t = name + extra;
-  if (bomb) y -= 24;
+  if (bomb) y -= 30;
   c.font = `700 ${mine ? 13 : 11}px Inter, sans-serif`;
   c.textAlign = 'center';
-  const w = c.measureText(t).width + 10, ty = y - z - RS.R * 2.75;
+  const w = c.measureText(t).width + 10, ty = y - z - RS.R * 3.55;
   c.fillStyle = mine ? 'rgba(233,180,76,.92)' : 'rgba(10,8,6,.55)';
   c.beginPath(); c.roundRect(x - w / 2, ty - 12, w, 16, 8); c.fill();
   c.fillStyle = mine ? '#1d1206' : '#fff';
@@ -221,10 +385,10 @@ function simulate(dt, st) {
   const active = inPlay();
   const playing = active && S.phase === 'play';
   let ix = 0, iy = 0;
-  if (keys.ArrowLeft || keys.KeyA) ix -= 1;
-  if (keys.ArrowRight || keys.KeyD) ix += 1;
-  if (keys.ArrowUp || keys.KeyW) iy -= 1;
-  if (keys.ArrowDown || keys.KeyS) iy += 1;
+  if (held('left')) ix -= 1;
+  if (held('right')) ix += 1;
+  if (held('up')) iy -= 1;
+  if (held('down')) iy += 1;
   if (joy.id != null) { ix = joy.x; iy = joy.y; }
   const mag = Math.hypot(ix, iy);
   if (mag > 1) { ix /= mag; iy /= mag; }
@@ -842,10 +1006,10 @@ function beans(st) {
     if (!s || !p || (s[5] & 2)) continue;
     const moved = Math.hypot(s[1] - (n.lx ?? s[1]), s[2] - (n.ly ?? s[2]));
     n.walk = moved > 0.4 ? n.walk + moved * 0.06 : n.walk * 0.8; n.lx = s[1]; n.ly = s[2];
-    out.push({ tag, x: s[1], y: s[2], z: s[3], f: s[4], color: p.color, hat: p.hat, name: p.name, walk: n.walk, bomb: !!(s[5] & 1), q: !!(s[5] & 4), layer: (s[5] & 8) ? 0 : 1, prog: s[6] || 0, t });
+    out.push({ tag, x: s[1], y: s[2], z: s[3], f: s[4], color: p.color, hat: p.hat, hero: p.hero, skin: p.skin, run: moved > 0.4, name: p.name, walk: n.walk, bomb: !!(s[5] & 1), q: !!(s[5] & 4), layer: (s[5] & 8) ? 0 : 1, prog: s[6] || 0, t });
   }
   if (S.me && S.me.inRound && !(me.flag & 2) && !S.me.out) {
-    out.push({ tag: S.me.id, x: me.x, y: me.y, z: me.z, f: me.f, color: S.me.color, hat: S.me.hat, name: S.me.name, walk: me.walk, bomb: !!(me.flag & 1), q: !!(me.flag & 4), prog: me.prog,
+    out.push({ tag: S.me.id, x: me.x, y: me.y, z: me.z, f: me.f, color: S.me.color, hat: S.me.hat, hero: S.me.hero, skin: S.me.skin, run: Math.hypot(me.vx, me.vy) > 25, name: S.me.name, walk: me.walk, bomb: !!(me.flag & 1), q: !!(me.flag & 4), prog: me.prog,
       layer: (me.flag & 8) ? 0 : 1, me: true, stun: performance.now() < me.stunUntil, t, pit: performance.now() < me.pitUntil });
   }
   return out.sort((a, b) => a.y - b.y);
@@ -1060,11 +1224,12 @@ function gameHTML() {
       <div class="ry-joy" id="ryJoy"><div class="ry-joy-ring" id="ryRing"><i id="ryKnob"></i></div></div>
       <div class="ry-btns"><button id="ryDive" type="button">DIVE</button><button id="ryJump" type="button">JUMP</button></div>
     </div>
-    <div class="ry-keys">WASD / arrows move · Space jump · Shift dive</div>
+    <div class="ry-keys"><span>${keysHint()}</span><button type="button" class="ry-keybtn" id="ryKeysBtn" title="Change your keys">⌨️</button></div>
   </div>`;
 }
 function bindGame() {
   cv = $('ryCv'); cx = cv.getContext('2d');
+  $('ryKeysBtn').onclick = openControls;
   const zone = $('ryJoy'), ring = $('ryRing'), knob = $('ryKnob');
   zone.addEventListener('pointerdown', e => {
     if (joy.id != null) return;
@@ -1097,9 +1262,25 @@ function bindGame() {
 
 function lookHTML(v) {
   const mine = v.players.find(p => p.id === v.me.id) || v.me;
-  return `<div class="ry-look"><canvas id="ryPrev" width="150" height="150"></canvas>
-    <div><div class="ry-colors">${RS.COLORS.map(c => `<button class="ry-col ${mine.color === c ? 'on' : ''}" style="--c:${c}" data-color="${c}" type="button"></button>`).join('')}</div>
-    <div class="ry-hats">${RS.HATS.map(h => `<button class="ry-hat ${mine.hat === h ? 'on' : ''}" data-hat="${h}" type="button" title="${h}"><canvas width="56" height="56" data-hatprev="${h}"></canvas></button>`).join('')}</div></div></div>`;
+  return `<div class="ry-look"><canvas id="ryPrev" width="150" height="180"></canvas>
+    <div class="ry-look-opts">
+      <div class="ry-heroes">${RS.HEROES.map(h => `<button class="ry-hero ${mine.hero === h ? 'on' : ''}" data-hero="${h}" type="button" title="${RS.HERO_NAMES[h]}"><canvas width="64" height="76" data-heroprev="${h}"></canvas><small>${RS.HERO_NAMES[h]}</small></button>`).join('')}</div>
+      <div class="ry-row"><span class="muted small">Skin</span><div class="ry-colors">${RS.SKINS.map(c => `<button class="ry-col ${mine.skin === c ? 'on' : ''}" style="--c:${c}" data-skin="${c}" type="button" aria-label="skin tone"></button>`).join('')}</div></div>
+      <div class="ry-row"><span class="muted small">Colour</span><div class="ry-colors">${RS.COLORS.map(c => `<button class="ry-col ${mine.color === c ? 'on' : ''}" style="--c:${c}" data-color="${c}" type="button" aria-label="colour"></button>`).join('')}</div></div>
+      ${mine.hero === 'runner' ? `<div class="ry-row"><span class="muted small">Hat</span><div class="ry-hats">${RS.HATS.map(h => `<button class="ry-hat ${mine.hat === h ? 'on' : ''}" data-hat="${h}" type="button" title="${h}"><canvas width="56" height="56" data-hatprev="${h}"></canvas></button>`).join('')}</div></div>` : ''}
+    </div></div>`;
+}
+function botsHTML(v) {
+  const n = v.players.filter(p => p.bot).length, room = v.settings.maxPlayers - v.players.length;
+  if (!v.isHost) return n ? `<p class="muted small">🤖 ${n} bot${n > 1 ? 's' : ''} playing (${esc({ easy: 'easy', normal: 'normal', hard: 'hard' }[v.settings.botSkill] || '')}).</p>` : '';
+  return `<div class="ry-bots"><h3>🤖 Play with bots <small class="muted">${n} in the room</small></h3>
+    <div class="ry-bot-btns"><button type="button" class="btn" data-bots="1" ${room < 1 ? 'disabled' : ''}>+1 bot</button><button type="button" class="btn" data-bots="5" ${room < 1 ? 'disabled' : ''}>+5</button><button type="button" class="btn" data-bots="${Math.max(1, room)}" ${room < 1 ? 'disabled' : ''}>Fill to ${v.settings.maxPlayers}</button><button type="button" class="btn" data-bots="clear" ${n ? '' : 'disabled'}>Remove all</button></div>
+    <div class="seg rc-seg">${[['easy', '😊 Easy'], ['normal', '😐 Normal'], ['hard', '😈 Hard']].map(([k, l]) => `<button type="button" data-botskill="${k}" class="${v.settings.botSkill === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <p class="muted small">Bots play every mini-game. They don't count toward the Hall of Fame. Tap × on a bot to remove it.</p></div>`;
+}
+function bindBots() {
+  document.querySelectorAll('[data-bots]').forEach(b => b.onclick = () => Party.emit('ry:bots', b.dataset.bots === 'clear' ? { clear: true } : { add: +b.dataset.bots }));
+  document.querySelectorAll('[data-botskill]').forEach(b => b.onclick = () => Party.emit('ry:bots', { skill: b.dataset.botskill }));
 }
 function planHTML(v) {
   const sel = v.settings.modes, shuf = v.settings.order === 'shuffle';
@@ -1132,51 +1313,62 @@ function lobbyHTML(v) {
       <p class="muted">A knockout tournament of mini-games for up to 30 players. Every round sends some players home, until the last few battle on a shrinking platform for the crown.</p>
       <div class="ry-plan" id="ryPlan">${planHTML(v)}</div>
       <p class="muted small">${v.isHost ? 'Tap a mini-game to add it or take it out. The Battle Arena is always the final.' : 'The host picks the mini-games.'}</p>
-      <h3>How to play</h3>
-      <ul class="rc-how">
-        <li><b>Move</b>: WASD or the arrow keys. On a phone, drag anywhere on the left side of the screen.</li>
-        <li><b>Jump</b>: Space or the JUMP button. Jump over spinning bars and gaps.</li>
-        <li><b>Dive</b>: Shift or the DIVE button. A dive knocks nearby players back, so use it to push rivals off the edge.</li>
-        <li>Once you are out you can keep watching the rest of the tournament.</li>
-      </ul>
+      <h3>How to play <button type="button" class="btn ry-ctrl-btn" id="ryCtrlBtn">⌨️ Change keys</button></h3>
+      <ul class="rc-how" id="ryHowKeys">${howKeysHTML()}</ul>
     </div>
     <div class="glass ry-lobby-side">
       ${Party.inviteHTML()}
       <div class="qz-pcount"><b id="ryN">${v.players.length}</b> / ${v.settings.maxPlayers} players</div>
       <div class="qz-chips" id="ryPlayers">${chipsHTML(v)}</div>
-      <h3>Your bean</h3><div id="ryLookBox">${lookHTML(v)}</div>
+      <div id="ryBots">${botsHTML(v)}</div>
+      <h3>Your hero</h3><div id="ryLookBox">${lookHTML(v)}</div>
       <div id="rySet">${settingsHTML(v)}</div>
       ${v.isHost ? `<button class="btn primary wide shine" id="startBtn" ${v.players.filter(p => p.connected).length < 2 ? 'disabled' : ''}>👑 Start the tournament</button>
-        <p class="muted small ry-need ${v.players.filter(p => p.connected).length < 2 ? '' : 'hidden'}">You need at least 2 players to start. Send friends the invite link above.</p>` : '<p class="muted">Waiting for the host to start…</p>'}
+        <p class="muted small ry-need ${v.players.filter(p => p.connected).length < 2 ? '' : 'hidden'}">You need at least 2 players to start. Send friends the invite link above, or add bots below.</p>` : '<p class="muted">Waiting for the host to start…</p>'}
     </div>
   </div>`;
 }
 function bindLobby() {
   const st = $('stage');
+  if ($('ryCtrlBtn')) $('ryCtrlBtn').onclick = openControls;
+  bindBots();
   st.querySelectorAll('[data-set]').forEach(b => b.onclick = () => Party.emit('ry:settings', { [b.dataset.set]: b.dataset.val }));
   st.querySelectorAll('[data-toggle]').forEach(b => b.onclick = () => Party.emit('ry:settings', { toggle: b.dataset.toggle }));
   st.querySelectorAll('[data-color]').forEach(b => b.onclick = () => Party.emit('ry:look', { color: b.dataset.color }));
   st.querySelectorAll('[data-hat]').forEach(b => b.onclick = () => Party.emit('ry:look', { hat: b.dataset.hat }));
+  st.querySelectorAll('[data-hero]').forEach(b => b.onclick = () => Party.emit('ry:look', { hero: b.dataset.hero }));
+  st.querySelectorAll('[data-skin]').forEach(b => b.onclick = () => Party.emit('ry:look', { skin: b.dataset.skin }));
   if ($('startBtn')) $('startBtn').onclick = () => Party.emit('host:start');
   drawPreviews();
 }
 function drawPreviews() {
   if (!S || !S.me) return;
   const mine = S.players.find(p => p.id === S.me.id) || S.me, t = performance.now() / 1000;
+  const look = { color: mine.color, hat: mine.hat, hero: mine.hero, skin: mine.skin };
   const pv = $('ryPrev');
   if (pv) {
     const c = pv.getContext('2d');
-    c.clearRect(0, 0, 150, 150);
-    c.save(); c.translate(75, 108); c.scale(2.6, 2.6);
-    drawBean(c, { x: 0, y: 0, z: Math.max(0, Math.sin(t * 3)) * 6, f: Math.PI / 2 + Math.sin(t) * 0.5, color: mine.color, hat: mine.hat, walk: t * 6, t });
+    c.clearRect(0, 0, 150, 180);
+    c.save(); c.translate(75, 160); c.scale(2.2, 2.2);
+    const turn = Math.floor(t / 2.5) % 4, f = [Math.PI / 2, 0, -Math.PI / 2, Math.PI][turn];
+    drawBean(c, { ...look, x: 0, y: 0, z: Math.max(0, Math.sin(t * 3)) * 6 * (turn === 0 ? 1 : 0), f, walk: t * 9, run: turn !== 0, t });
     c.restore();
   }
+  const key = JSON.stringify(look);
   document.querySelectorAll('[data-hatprev]').forEach(cvs => {
-    if (cvs.dataset.done === mine.color) return;
-    cvs.dataset.done = mine.color;
+    if (cvs.dataset.done === key) return;
+    cvs.dataset.done = key;
     const c = cvs.getContext('2d');
-    c.clearRect(0, 0, 56, 56); c.save(); c.translate(28, 50); c.scale(1.05, 1.05);
-    drawBean(c, { x: 0, y: 0, z: 0, f: Math.PI / 2, color: mine.color, hat: cvs.dataset.hatprev, walk: 0, t: 0.3 });
+    c.clearRect(0, 0, 56, 56); c.save(); c.translate(28, 96); c.scale(1.6, 1.6);
+    drawBean(c, { ...look, hat: cvs.dataset.hatprev, x: 0, y: 0, z: 0, f: Math.PI / 2, walk: 0, t: 0.3 });
+    c.restore();
+  });
+  document.querySelectorAll('[data-heroprev]').forEach(cvs => {
+    if (cvs.dataset.done === key) return;
+    cvs.dataset.done = key;
+    const c = cvs.getContext('2d');
+    c.clearRect(0, 0, 64, 76); c.save(); c.translate(32, 70); c.scale(1.15, 1.15);
+    drawBean(c, { ...look, hero: cvs.dataset.heroprev, x: 0, y: 0, z: 0, f: Math.PI / 2, walk: 0, t: 0.3 });
     c.restore();
   });
 }
@@ -1194,7 +1386,7 @@ function finalHTML(v) {
       <div class="qz-mine-sub">${survived(mine)}${b ? ' · ' + titleChip(b) : ''}</div>
       ${b && b.promoted ? `<div class="qz-promo">⬆ New title unlocked: <b>${esc(b.promoted)}</b></div>` : ''}</div>` : ''}
     <div class="rc-again">${v.isHost ? '<button class="btn primary shine" id="startBtn">👑 Play again</button>' : '<p class="muted">Waiting for the host to start a new tournament…</p>'}</div>
-    ${v.isHost ? `<div class="glass rc-host-set"><h3>Next tournament</h3><div class="ry-plan" id="ryPlan">${planHTML(v)}</div><div id="rySet">${settingsHTML(v)}</div></div>` : ''}
+    ${v.isHost ? `<div class="glass rc-host-set"><h3>Next tournament</h3><div class="ry-plan" id="ryPlan">${planHTML(v)}</div><div id="rySet">${settingsHTML(v)}</div>${botsHTML(v)}</div>` : ''}
     <div class="glass qz-results"><h3>Standings</h3><table class="qz-table"><thead><tr><th>#</th><th>Player</th><th>Result</th></tr></thead><tbody>
       ${st.map(x => `<tr class="${v.me && x.id === v.me.id ? 'me' : ''}"><td>${x.place <= 3 ? MEDAL[x.place - 1] : x.place}</td><td>${avatar(x)} <b>${esc(x.name)}</b> ${titleChip(badges[x.id])}</td><td>${survived(x)}</td></tr>`).join('')}
       </tbody></table>
@@ -1203,6 +1395,7 @@ function finalHTML(v) {
 }
 function bindFinal() {
   if ($('startBtn')) $('startBtn').onclick = () => Party.emit('host:start');
+  bindBots();
   document.querySelectorAll('#rySet [data-set]').forEach(b => b.onclick = () => Party.emit('ry:settings', { [b.dataset.set]: b.dataset.val }));
   document.querySelectorAll('#ryPlan [data-toggle]').forEach(b => b.onclick = () => Party.emit('ry:settings', { toggle: b.dataset.toggle }));
 }
@@ -1213,7 +1406,7 @@ function onState(v, prev) {
   if (v.phase === 'lobby') {
     if (stageKey !== 'lobby') { stageKey = 'lobby'; $('stage').innerHTML = lobbyHTML(v); bindLobby(); }
     else {
-      $('ryPlayers').innerHTML = chipsHTML(v); $('ryN').textContent = v.players.length; $('ryPlan').innerHTML = planHTML(v);
+      $('ryPlayers').innerHTML = chipsHTML(v); $('ryN').textContent = v.players.length; $('ryBots').innerHTML = botsHTML(v); $('ryPlan').innerHTML = planHTML(v);
       $('rySet').innerHTML = settingsHTML(v); $('ryLookBox').innerHTML = lookHTML(v);
       if ($('startBtn')) $('startBtn').disabled = v.players.filter(p => p.connected).length < 2;
       const need = document.querySelector('.ry-need'); if (need) need.classList.toggle('hidden', v.players.filter(p => p.connected).length >= 2);
@@ -1271,15 +1464,30 @@ function loop() {
 }
 
 document.addEventListener('keydown', e => {
+  if (capture) {
+    // choosing a new key in the Controls window
+    e.preventDefault();
+    if (e.code === 'Escape') { capture = null; openControls(); return; }
+    const { a, i } = capture;
+    if (e.code === 'Backspace' || e.code === 'Delete') binds[a][i] = null;
+    else {
+      for (const [x] of ACTIONS) binds[x] = binds[x].map(k => (k === e.code ? null : k)); // a key does one thing
+      binds[a][i] = e.code;
+    }
+    saveBinds(); capture = null; openControls(); refreshHints();
+    return;
+  }
   if (e.target.closest && e.target.closest('input, textarea')) return;
+  if ($('ryControls')) { if (e.code === 'Escape') closeControls(); return; }
   keys[e.code] = true;
-  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) jumpQ = true; }
-  if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyE' || e.code === 'KeyJ') { if (!e.repeat) diveQ = true; }
-  if (e.code.startsWith('Arrow')) e.preventDefault();
+  const act = actionOf(e.code);
+  if (act) e.preventDefault();
+  if (act === 'jump' && !e.repeat) jumpQ = true;
+  if (act === 'dive' && !e.repeat) diveQ = true;
   const watching = S && S.phase === 'play' && (!S.me || !S.me.inRound || S.me.out);
-  if (watching && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
+  if (watching && (act === 'left' || act === 'right')) {
     const alive = beans(Party.now()).filter(x => !x.me);
-    if (alive.length) { const i = alive.findIndex(x => x.tag === spect); spect = alive[(i + (e.code === 'ArrowRight' ? 1 : -1) + alive.length) % alive.length].tag; }
+    if (alive.length) { const i = alive.findIndex(x => x.tag === spect); spect = alive[(i + (act === 'right' ? 1 : -1) + alive.length) % alive.length].tag; }
   }
 });
 document.addEventListener('keyup', e => { keys[e.code] = false; });

@@ -405,6 +405,47 @@ const hold = (g, ps) => { for (const p of ps) if (!p.out) g.move(p.id, [p.x, p.y
   console.log('royale hook ok');
 }
 
+// bots: the host fills the room with computer players who play every mini-game on their own
+{
+  const h = game(1, {});
+  const g = h.g;
+  assert.strictEqual(g.addBots(5), null);
+  assert.strictEqual(g.bots.length, 5);
+  assert.ok(g.bots.every(b => b.name.startsWith('🤖 ') && RS.HEROES.includes(b.hero) && b.connected));
+  assert.strictEqual(new Set(g.bots.map(b => b.name)).size, 5, 'different names');
+  g.setBotSkill('hard'); assert.ok(g.bots.every(b => b.bot.skill === 0.9));
+  g.setBotSkill('nonsense'); assert.strictEqual(g.settings.botSkill, 'hard');
+  assert.ok(g.viewFor('p0').players.filter(p => p.bot).length === 5);
+  assert.strictEqual(g.addBots(100), null); assert.strictEqual(Object.keys(g.players).length, 30, 'never past 30');
+  assert.ok(g.addBots(1));
+  g.removeBots(); assert.strictEqual(g.bots.length, 0);
+  g.addBots(7);
+  // every mini-game, bots only (the person stands still out of the way): each round ends and something happened
+  const human = g.players.p0;
+  for (const mode of [...RS.PRE, 'arena']) {
+    g.phase = 'lobby'; g.start(); g.plan = [mode, 'arena']; g.beginRound(1); toPlay(h);
+    const startX = Object.fromEntries(g.bots.map(b => [b.id, b.x]));
+    let guard = 0, moved = false;
+    while (g.phase === 'play' && guard++ < 3000) {
+      if (g.isActive(human)) g.move('p0', [human.x, human.y, 0, 0]);
+      h.adv(100);
+      if (!moved) moved = g.bots.some(b => b.inRound && Math.abs(b.x - startX[b.id]) > 50);
+    }
+    assert.ok(guard < 3000, mode + ' ends');
+    assert.ok(moved, mode + ': the bots move');
+    const r = g.round, any = r.order.length + r.outs.length;
+    assert.ok(any > 0 || g.phase === 'final', mode + ': someone qualified or went out');
+  }
+  // bots never reach the Hall of Fame
+  g.phase = 'lobby'; g.start();
+  for (let i = 0; i < 40000 && g.phase !== 'final'; i++) { if (g.isActive(human)) g.move('p0', [human.x, human.y, 0, 0]); h.adv(100); }
+  assert.strictEqual(g.phase, 'final');
+  const ranked = g.rankedResult();
+  assert.ok(ranked.standings.every(s => s.id === 'p0') && ranked.winners.every(id => id === 'p0'));
+  assert.ok(g.result.standings.length === 8);
+  console.log('royale bots ok', g.result.standings[0].name);
+}
+
 // score mode: everyone plays every round, points decide
 {
   const h = game(4, { win: 'points' });
