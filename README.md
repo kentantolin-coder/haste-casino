@@ -13,6 +13,10 @@ Play chips only. There is no real money anywhere in the app.
   shows a leaderboard after each question and a podium at the end.
 - **Hero Dash**: a side-scrolling race for up to 30 players in a fantasy arena style. Everyone picks a hero and steers
   them: tap to sprint, jump obstacles, and grab runes for power-ups. Races can be one-offs or a series of up to 5.
+- **Bingo Hall**: 75-ball bingo for up to 30 players. Lyra or Raprap calls the balls (out loud if you like), everyone
+  gets their own card, and the first to complete the pattern and shout BINGO wins the round.
+- **Sketch Clash**: draw and guess for up to 30 players. Each turn one player draws a secret word and everyone else
+  races to guess it in the chat.
 
 ## Quiz tips
 - Create a Quiz Battle table, then build the quiz on the next screen while friends join with the invite link.
@@ -46,6 +50,24 @@ Play chips only. There is no real money anywhere in the app.
   15 seconds after the last one, or sooner if the host taps Start now. Most points at the end is the champion.
 - A race ends when everyone crosses the line, 20 seconds after the winner finishes, or when time runs out.
 - Series winners go into the Hall of Fame (`/leaderboard#race`), with titles from Rookie to Legend of the Track.
+
+## Bingo Hall
+- Tap numbers on your card as they're called, or leave **Mark my card for me** on. Press B or Enter to shout BINGO.
+- A wrong shout locks you out for the next 2 balls. Anyone who completes the pattern on the same ball shares the win.
+- **The host picks** the pattern (Any line, Four corners, Big X, Picture frame or Blackout), the caller speed
+  (3, 5 or 7.5 seconds a ball), 1 to 5 rounds and the caller. With Any line and more than one round, the rounds get
+  harder: line, four corners, big X, frame, then blackout. Every round deals fresh cards.
+- **Who's close** shows how many numbers each player still needs. The called board shows every ball so far.
+- Most round wins is the champion. Results go into the Hall of Fame (`/leaderboard#bingo`), with titles from Dauber to Bingo Legend.
+
+## Sketch Clash
+- The artist picks one of three words and draws it with the brush, fill bucket, eraser, 14 colours and 4 sizes
+  (Ctrl+Z to undo). Everyone else types guesses. A close guess gets a "so close" nudge that only you see.
+- Faster guesses score more, the first correct guess gets a bonus, and the artist scores for every player who gets it.
+  Letters of the word are revealed in the second half of the turn. Players who have guessed can chat with each other privately.
+- **The host picks** the drawing time (45–120 seconds), how many drawings (everyone once, or 5 to 20), and the word
+  pack: Classic, Pinoy, a mix, or your own custom words (great for inside jokes).
+- Results go into the Hall of Fame (`/leaderboard#sketch`), with titles from Doodler to Grand Master.
 
 ## Dealers and ranks
 - The host picks the dealer: **Lyra** or **Raprap**. The dealer announces each round in a speech bubble.
@@ -87,7 +109,8 @@ in memory, so a restart or redeploy clears them.
 ```bash
 npm test
 ```
-Runs the hand-evaluator tests and 200 random simulated Hold'em tables that check no chips are created or lost. It also runs side-pot and spectator checks, random play for each house game, and payout tests with rigged decks.
+Runs the hand-evaluator tests and 200 random simulated Hold'em tables that check no chips are created or lost. It also runs side-pot and spectator checks, random play for each house game, and payout tests with rigged decks, plus engine tests for every party game and a wiring check that every event
+the browser sends has a handler on the server.
 
 ## Files
 - `game.js`: poker engine (rules, betting, side pots; timers stored as deadlines and run by `tick()`)
@@ -95,6 +118,8 @@ Runs the hand-evaluator tests and 200 random simulated Hold'em tables that check
 - `lib/bank.js`: Lucky 9, Blackjack and Baccarat engine (player vs house)
 - `lib/rankings.js`: MMR, tiers and leaderboard
 - `lib/quiz.js`: Quiz Battle engine (questions, timing, scoring)
+- `lib/race.js`, `lib/bingo.js`, `lib/sketch.js`: Hero Dash, Bingo Hall and Sketch Clash engines
 - `server.js`: Express and Socket.IO server, rooms, host controls, timer loop, ranking
 - `public/`: lobby (`index.html`), poker table (`table.html`, `table.js`), house games (`casino.html`, `casino.js`),
-  quiz (`quiz.html`, `quiz.js`), shared client code (`common.js`), dealers (`dealer.js`), leaderboard and styles (`style.css`)
+  quiz (`quiz.html`, `quiz.js`), Hero Dash (`race.html`, `race.js`, `hero-art.js`),
+  Bingo Hall (`bingo.html`, `bingo.js`), Sketch Clash (`sketch.html`, `sketch.js`), shared party-game code (`party.js`), shared client code (`common.js`), dealers (`dealer.js`), leaderboard and styles (`style.css`)
