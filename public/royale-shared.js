@@ -30,12 +30,20 @@
       rules: ['Grab the coins scattered around the yard.', 'Dive into someone to knock a coin out of their pocket.', 'The first {keep} to collect 8 coins go through.'] },
     meteor: { name: 'Meteor Shower', icon: '☄️', kind: 'survive', time: 90000,
       rules: ['Meteors rain down on the crater. A red shadow shows where each one lands.', 'Get out of the shadow before it hits. Jumping won\'t save you!', 'It gets heavier over time. The last {keep} standing go through.'] },
+    run: { name: 'Don\'t Stop Running', icon: '🏃', kind: 'survive', time: 100000,
+      rules: ['An endless track of hurdles, crates and pits. A wall chases you from behind.', 'The wall keeps getting faster. Jump the hurdles and pits, go around the crates.', 'Get caught or fall in a pit and you are out. The last {keep} running go through.'] },
+    bowl: { name: 'Human Bowling', icon: '🎳', kind: 'survive', time: 90000,
+      rules: ['Giant bowling balls roll across the lane from every side.', 'An arrow at the edge warns where the next ball comes in. Small balls can be jumped.', 'Get bowled over and you are out. The last {keep} standing go through.'] },
+    avalanche: { name: 'Avalanche', icon: '🏔️', kind: 'survive', time: 90000,
+      rules: ['The slope keeps sliding you down. Keep pushing uphill!', 'Dodge the tumbling boulders and jump over the rolling logs.', 'Get hit or slide into the snow at the bottom and you are out. The last {keep} go through.'] },
+    hook: { name: 'Hook Arena', icon: '🪝', kind: 'survive', time: 120000,
+      rules: ['DIVE throws your hook. Hook a rival to yank them toward you.', 'Pull them into the lava pit in the middle or off the edge. The pit keeps growing.', 'Fall in and you are out. The last {keep} standing go through.'] },
     safe: { name: 'Safe Spot', icon: '⭐', kind: 'survive', time: 100000,
       rules: ['A symbol appears. Stand on a tile that shows it.', 'When the timer ends, every other tile drops away.', 'It gets faster and there are fewer safe tiles each time.'] },
     arena: { name: 'Battle Arena', icon: '👑', kind: 'final', time: 150000,
       rules: ['Dive into players to knock them back.', 'The platform keeps shrinking. Fall off and you are out.', 'The last one standing wins the crown.'] },
   };
-  const PRE = ['lights', 'bomb', 'tiles', 'glass', 'jump', 'hill', 'coins', 'meteor', 'obstacle', 'safe'];
+  const PRE = ['lights', 'bomb', 'tiles', 'glass', 'jump', 'hill', 'coins', 'meteor', 'run', 'bowl', 'avalanche', 'hook', 'obstacle', 'safe'];
   const PLAYLISTS = { quick: ['lights', 'tiles'], standard: ['lights', 'bomb', 'tiles', 'glass', 'jump'], full: PRE };
   const POINTS = [12, 10, 8, 7, 6, 5, 4, 3, 2]; // then 1 for everyone else who took part
   const SYMBOLS = ['⭐', '🍎', '🌙', '⚡', '💎', '🍀'];
@@ -235,6 +243,86 @@
     return out;
   }
 
+  // ----- Don't Stop Running: a long track and a wall that chases you, faster and faster -----
+  const RUN = { h: 700, w: 28000, start: 500 };
+  function runWall(t) { const s = Math.max(0, t) / 1000; return -350 + 110 * s + 2 * s * s; } // speed 110 → 510 units/s: even a perfect run is caught by about 75 s
+  function runTrack(seed) {
+    const r = rng(seed ^ 0x2a11), out = [];
+    let x = RUN.start + 300;
+    while (x < RUN.w - 400) {
+      const k = r();
+      if (k < 0.35) out.push({ k: 'hurdle', x, w: 26, y: 0, h: RUN.h });                    // full width: jump it
+      else if (k < 0.6) { const h = 180 + r() * 220, y = r() * (RUN.h - h); out.push({ k: 'crate', x, w: 70 + r() * 40, y, h }); } // go around
+      else { const w = 60 + r() * 45, full = r() < 0.4, h = full ? RUN.h : 260 + r() * 240, y = full ? 0 : r() * (RUN.h - h); out.push({ k: 'pit', x, w, y, h }); }
+      x += 260 + r() * 260;
+    }
+    return out;
+  }
+  // stops the runner at crates and stumbles them on hurdles they did not jump; returns 'hit' on a hurdle
+  function runCollide(track, b) {
+    let ev = null;
+    for (const o of track) {
+      if (o.x > b.x + 80) break;
+      if (o.x + o.w < b.x - 80 || o.k === 'pit') continue;
+      if (b.x + R < o.x || b.x - R > o.x + o.w || b.y + R < o.y || b.y - R > o.y + o.h) continue;
+      if (o.k === 'hurdle') { if (b.z < 22) { b.x = o.x - R - 1; ev = 'hit'; } continue; }
+      // a crate: push out the shortest way
+      const pushes = [[o.x - R - b.x, 0], [o.x + o.w + R - b.x, 0], [0, o.y - R - b.y], [0, o.y + o.h + R - b.y]].sort((a, c) => Math.abs(a[0] + a[1]) - Math.abs(c[0] + c[1]));
+      b.x += pushes[0][0]; b.y += pushes[0][1];
+    }
+    return ev;
+  }
+  function runPit(track, x, y) { return track.some(o => o.k === 'pit' && x > o.x + 4 && x < o.x + o.w - 4 && y > o.y + 4 && y < o.y + o.h - 4); }
+
+  // ----- Human Bowling: balls cross the lane in straight lines -----
+  const BOWL = { w: 1400, h: 1000, warn: 1300 };
+  function bowlBalls(seed) {
+    const r = rng(seed ^ 0xb0b1), out = [];
+    let t = 2500;
+    while (t < 100000) {
+      const k = Math.min(1, t / 70000), side = Math.floor(r() * 4), big = r() < 0.75;
+      const rad = big ? 70 + r() * 40 : 40, speed = 380 + k * 320 + r() * 150;
+      const across = side < 2 ? BOWL.w : BOWL.h, along = side < 2 ? BOWL.h : BOWL.w, off = 80 + r() * (along - 160);
+      out.push({ t: Math.round(t), side, off: Math.round(off), r: Math.round(rad), v: Math.round(speed), len: across + rad * 2 });
+      t += (1500 - k * 1050) * (0.6 + r() * 0.8);
+    }
+    return out;
+  }
+  // where ball b is at time t (or null when it is not on the lane)
+  function bowlAt(b, t) {
+    const d = (t - b.t) / 1000 * b.v;
+    if (d < 0 || d > b.len) return null;
+    const p = d - b.r;
+    if (b.side === 0) return { x: p, y: b.off };
+    if (b.side === 1) return { x: BOWL.w - p, y: b.off };
+    if (b.side === 2) return { x: b.off, y: p };
+    return { x: b.off, y: BOWL.h - p };
+  }
+
+  // ----- Avalanche: a slope that slides you down while boulders and logs come tumbling -----
+  const AVA = { w: 1200, h: 1400, slide: 70, snow: 1290, warn: 1200 };
+  function avaRocks(seed) {
+    const r = rng(seed ^ 0xa7a1), out = [];
+    let t = 2000;
+    while (t < 100000) {
+      const k = Math.min(1, t / 70000), log = r() < 0.3;
+      if (log) { const w = 280 + r() * 340; out.push({ t: Math.round(t), log: true, x: Math.round(r() * (AVA.w - w)), w: Math.round(w), r: 22, v: Math.round(240 + k * 180) }); }
+      else out.push({ t: Math.round(t), log: false, x: Math.round(70 + r() * (AVA.w - 140)), r: Math.round(42 + r() * 38), v: Math.round(300 + k * 260 + r() * 120), wob: r() * 6 });
+      t += (1100 - k * 750) * (0.6 + r() * 0.8);
+    }
+    return out;
+  }
+  function avaAt(o, t) {
+    const d = (t - o.t) / 1000 * o.v - 60;
+    if (d < -60 || d > AVA.h + 160) return null;
+    if (o.log) return { x: o.x, y: d };
+    return { x: o.x + Math.sin(d / 90 + o.wob) * 40, y: d };
+  }
+
+  // ----- Hook Arena: a round platform with a lava pit that grows -----
+  const HOOK = { cx: 700, cy: 700, r: 560, range: 470, pull: 720 };
+  function hookPit(t) { return Math.min(330, 110 + Math.max(0, t) / 1000 * 2.2); }
+
   // ----- Bomb Tag arena -----
   const BOMB = { w: 1600, h: 1100, pillars: [{ x: 420, y: 330, r: 62 }, { x: 1180, y: 330, r: 62 }, { x: 420, y: 770, r: 62 }, { x: 1180, y: 770, r: 62 }, { x: 800, y: 550, r: 85 }] };
 
@@ -248,6 +336,10 @@
     if (mode === 'glass') return { w: GLASS.w, h: GLASS.h, finish: GLASS.finish };
     if (mode === 'jump') return { w: 1000, h: 1000, open: true };
     if (mode === 'arena') return { w: 1400, h: 1400, open: true };
+    if (mode === 'run') return { w: RUN.w, h: RUN.h, track: runTrack(seed) };
+    if (mode === 'bowl') return { w: BOWL.w, h: BOWL.h, balls: bowlBalls(seed) };
+    if (mode === 'avalanche') return { w: AVA.w, h: AVA.h, rocks: avaRocks(seed) };
+    if (mode === 'hook') return { w: 1400, h: 1400, open: true };
     if (mode === 'hill' || mode === 'coins') return { w: FIELD.w, h: FIELD.h };
     if (mode === 'meteor') return { w: FIELD.w, h: FIELD.h, meteors: meteors(seed) };
     return { w: 1000, h: 1000 };
@@ -269,6 +361,14 @@
       for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; out.push({ x: JUMP.cx + Math.cos(a) * 240, y: JUMP.cy + Math.sin(a) * 240 }); }
     } else if (mode === 'safe') {
       for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; out.push({ x: 425 + Math.cos(a) * 300, y: 425 + Math.sin(a) * 300 }); }
+    } else if (mode === 'run') {
+      for (let i = 0; i < n; i++) out.push({ x: 200 + (i % 5) * 50, y: 50 + (Math.floor(i / 5) + 0.5) * ((RUN.h - 100) / Math.ceil(n / 5)) });
+    } else if (mode === 'bowl') {
+      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; out.push({ x: BOWL.w / 2 + Math.cos(a) * 330, y: BOWL.h / 2 + Math.sin(a) * 230 }); }
+    } else if (mode === 'avalanche') {
+      for (let i = 0; i < n; i++) out.push({ x: 120 + (i % 10) * ((AVA.w - 240) / 9), y: 520 + Math.floor(i / 10) * 70 });
+    } else if (mode === 'hook') {
+      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; out.push({ x: HOOK.cx + Math.cos(a) * 380, y: HOOK.cy + Math.sin(a) * 380 }); }
     } else if (mode === 'hill' || mode === 'coins' || mode === 'meteor') {
       for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; out.push({ x: FIELD.w / 2 + Math.cos(a) * 520, y: FIELD.h / 2 + Math.sin(a) * 360 }); }
     } else if (mode === 'bomb') {
@@ -279,6 +379,6 @@
     return out;
   }
 
-  return { FIELD, HILL, hillAt, COIN, METEOR, meteors, POINTS, GLASS, glassAt, JUMP, jumpAngle, jumpBars, R, SPEED, DASH, DASH_CD, JUMP_V, GRAV, COLORS, HATS, MODES, PRE, PLAYLISTS, SYMBOLS, rng, lightSchedule, lightAt,
+  return { RUN, runWall, runTrack, runCollide, runPit, BOWL, bowlBalls, bowlAt, AVA, avaRocks, avaAt, HOOK, hookPit, FIELD, HILL, hillAt, COIN, METEOR, meteors, POINTS, GLASS, glassAt, JUMP, jumpAngle, jumpBars, R, SPEED, DASH, DASH_CD, JUMP_V, GRAV, COLORS, HATS, MODES, PRE, PLAYLISTS, SYMBOLS, rng, lightSchedule, lightAt,
     HEX, hexes, hexAt, CELL, GRID, cellAt, ACX, ACY, arenaRadius, course, courseCollide, sweeperAngle, wallGap, pusherY, layout, spawns, COURSE_H, SECTION_W };
 });

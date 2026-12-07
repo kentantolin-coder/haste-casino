@@ -34,7 +34,7 @@ const ids = (g, f = () => true) => Object.values(g.players).filter(f);
   const h = game(30, { length: 'full' });
   assert.strictEqual(h.g.start(), null);
   assert.deepStrictEqual(h.g.plan, [...RS.PRE, 'arena']);
-  assert.strictEqual(RS.PRE.length, 10);
+  assert.strictEqual(RS.PRE.length, 14);
   const sizes = [];
   for (let guard = 0; guard < 20000 && h.g.phase !== 'final'; guard++) {
     if (h.g.phase === 'intro' && !sizes.some(x => x[3] === h.g.roundNo)) sizes.push([h.g.round.mode, h.g.round.startCount, h.g.round.keep, h.g.roundNo]);
@@ -45,7 +45,7 @@ const ids = (g, f = () => true) => Object.values(g.players).filter(f);
   assert.strictEqual(h.g.phase, 'final');
   // nobody ran, so only 2 got through round 1 and the rounds in between are skipped
   assert.deepStrictEqual(sizes.map(s => s[0]), ['lights', 'arena']);
-  assert.strictEqual(sizes[0][2], 27); // 10 rounds before the final: 30 → 27 → …
+  assert.strictEqual(sizes[0][2], 28); // 14 rounds before the final: 30 → 28 → …
   const r = h.g.result;
   assert.strictEqual(r.standings.length, 30);
   assert.ok(r.winners.length >= 1);
@@ -317,6 +317,92 @@ const ids = (g, f = () => true) => Object.values(g.players).filter(f);
   const M = RS.meteors(9);
   assert.ok(M[M.length - 1][0] > 90000 && M.every((m, i) => !i || m[0] > M[i - 1][0]));
   console.log('royale meteor ok');
+}
+
+// a helper: start a round of one mode with n players and return the game, the harness and the players
+const roundOf = (mode, n) => { const h = game(n, {}); h.g.start(); h.g.plan = [mode, 'arena']; h.g.beginRound(1); toPlay(h); return [h.g, h, h.g.active()]; };
+const put = (g, p, x, y, z = 0) => { p.posAt -= 1e6; g.move(p.id, [x, y, z, 0]); };
+const hold = (g, ps) => { for (const p of ps) if (!p.out) g.move(p.id, [p.x, p.y, p.z, 0]); };
+
+// don't stop running: the wall catches whoever falls behind, pits swallow whoever walks in
+{
+  const [g, h, [a, b, c, d]] = roundOf('run', 4);
+  const T = g.round.lay.track, pit = T.find(o => o.k === 'pit');
+  assert.deepStrictEqual(T, RS.runTrack(g.round.seed));
+  for (const [i, o] of T.entries()) if (i) assert.ok(o.x - T[i - 1].x >= 260, 'room between obstacles');
+  for (const o of T) if (o.k === 'pit') assert.ok(o.w < 136, 'every pit can be jumped');
+  put(g, a, pit.x + pit.w / 2, pit.y + pit.h / 2);         // in a pit
+  put(g, b, pit.x + pit.w / 2, pit.y + pit.h / 2, 30);     // jumping over it
+  put(g, c, RS.RUN.start + 100, 350); put(g, d, RS.RUN.start + 120, 350);
+  h.adv(100);
+  assert.ok(a.out && !b.out, 'the pit takes walkers, not jumpers');
+  put(g, b, RS.RUN.start + 140, 350);
+  // stand still: the wall comes for everyone and the round ends
+  for (let i = 0; i < 300 && g.phase === 'play'; i++) { hold(g, [b, c, d]); h.adv(100); }
+  assert.ok(g.phase === 'results' && g.feed.some(f => f.text.includes('caught by the wall')));
+  // a crate stops a runner, a hurdle stops one that does not jump
+  const crate = T.find(o => o.k === 'crate'), hurdle = T.find(o => o.k === 'hurdle');
+  const bc = { x: crate.x + 5, y: crate.y + crate.h / 2, z: 0 }; RS.runCollide(T, bc);
+  assert.ok(bc.x <= crate.x - RS.R || bc.x >= crate.x + crate.w + RS.R || bc.y <= crate.y - RS.R || bc.y >= crate.y + crate.h + RS.R);
+  const bh = { x: hurdle.x + 3, y: 300, z: 0 }; assert.strictEqual(RS.runCollide(T, bh), 'hit');
+  const bj = { x: hurdle.x + 3, y: 300, z: 30 }; assert.strictEqual(RS.runCollide(T, bj), null);
+  console.log('royale run ok');
+}
+
+// human bowling: a ball knocks out whoever is in its line; small ones can be jumped
+{
+  const [g, h, [a, b, c, d]] = roundOf('bowl', 4);
+  const B = g.round.lay.balls, ball = B[0], t = ball.t + (ball.len / 2) / ball.v * 1000, at = RS.bowlAt(ball, t);
+  assert.ok(at && at.x >= 0 && at.x <= RS.BOWL.w && at.y >= 0 && at.y <= RS.BOWL.h, 'the ball crosses the lane');
+  assert.strictEqual(RS.bowlAt(ball, ball.t - 1), null);
+  put(g, a, at.x, at.y); put(g, b, 40, 40); put(g, c, RS.BOWL.w - 40, 40); put(g, d, 40, RS.BOWL.h - 40);
+  for (let ms = 0; ms < t; ms += 100) { hold(g, [a, b, c, d]); h.adv(100); }
+  h.adv(100);
+  assert.ok(a.out && g.feed.some(f => f.text.includes(a.name + ' got bowled over')));
+  const small = B.find(x => x.r < 50);
+  assert.ok(small, 'some balls are small enough to jump');
+  console.log('royale bowl ok');
+}
+
+// avalanche: boulders and logs knock you out (jump the logs), and sliding into the snow does too
+{
+  const [g, h, [a, b, c, d]] = roundOf('avalanche', 4);
+  const R0 = g.round.lay.rocks, log = R0.find(o => o.log);
+  const t = log.t + 700, at = RS.avaAt(log, t);
+  put(g, a, at.x + log.w / 2, at.y + 50); put(g, b, at.x + log.w / 2 + 30, at.y + 50, 40);
+  put(g, c, 600, RS.AVA.h - 60); put(g, d, 600, 200);
+  h.adv(100);
+  assert.ok(c.out, 'buried in the snow');
+  for (let ms = 100; ms < t + 400; ms += 100) {
+    hold(g, [d]);
+    // keep a and b exactly where the log will be, b in the air
+    for (const [p, z] of [[a, 0], [b, 40]]) if (!p.out) { const q = RS.avaAt(log, h.now() - g.round.t0 + 100); if (q) { p.posAt -= 1e6; g.move(p.id, [q.x + log.w / 2 + (p === b ? 30 : 0), q.y, z, 0]); } }
+    h.adv(100);
+  }
+  assert.ok(a.out, 'flattened');
+  assert.ok(!b.out || !g.feed.some(f => f.text.includes(b.name + ' was flattened')), 'jumping clears a log');
+  console.log('royale avalanche ok');
+}
+
+// hook arena: the hook pulls the first player in line toward the thrower; the lava pit and the edge knock out
+{
+  const [g, h, [a, b, c, d]] = roundOf('hook', 4);
+  const H = RS.HOOK;
+  put(g, a, H.cx + 300, H.cy); a.f = 0;
+  put(g, b, H.cx + 500, H.cy); put(g, c, H.cx + 600, H.cy + 5);
+  put(g, d, H.cx - 300, H.cy);
+  g.knocks = []; g.fx = [];
+  g.act(a.id);
+  assert.strictEqual(g.knocks.length, 1, 'only the first in line');
+  assert.strictEqual(g.knocks[0].id, g.pub(b.id));
+  assert.ok(g.knocks[0].vx < 0, 'pulled toward the thrower');
+  assert.ok(g.fx[0].k === 'hook' && g.fx[0].hit);
+  g.act(a.id); assert.strictEqual(g.knocks.length, 1, 'cooldown');
+  put(g, b, H.cx + 20, H.cy); put(g, c, H.cx + H.r + 40, H.cy);
+  h.adv(100);
+  assert.ok(b.out && c.out && !a.out && !d.out);
+  assert.ok(RS.hookPit(100000) > RS.hookPit(0));
+  console.log('royale hook ok');
 }
 
 // score mode: everyone plays every round, points decide
