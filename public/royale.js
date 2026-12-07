@@ -3,10 +3,12 @@
 const MODES = RS.MODES;
 const TAU = Math.PI * 2;
 let S = null, stageKey = '', roundKey = '', lay = null, announced = '', lastPhase = '';
-const me = { x: 0, y: 0, z: 0, vz: 0, vx: 0, vy: 0, kx: 0, ky: 0, f: 0, walk: 0, dashReady: 0, stunUntil: 0, pitUntil: 0, spawnN: -1, flag: 0, tp: 0, layer: 1, wasOut: false, wasQ: false };
+const me = { prog: 0, x: 0, y: 0, z: 0, vz: 0, vx: 0, vy: 0, kx: 0, ky: 0, f: 0, walk: 0, dashReady: 0, stunUntil: 0, pitUntil: 0, spawnN: -1, flag: 0, tp: 0, layer: 1, wasOut: false, wasQ: false };
 const net = new Map();       // tag -> { buf: [[t, x, y, z, f, flags]], walk, lx, ly }
 let tiles = [[], []];        // when each tile drops (server time), per floor
 let parts = [];              // particles
+let coins = [];              // Coin Rush: [id, x, y]
+let craters = [];            // Meteor Shower: where meteors landed, to draw scorch marks
 const keys = {};
 const joy = { id: null, ox: 0, oy: 0, x: 0, y: 0 };
 let jumpQ = false, diveQ = false, spect = null, sendAt = 0, lastFrame = performance.now(), shake = 0, flash = null;
@@ -166,14 +168,15 @@ function burst(x, y, color, n = 18, speed = 220, size = 5, life = 0.8) {
 function textPop(x, y, text, color = '#fff') { parts.push({ x, y, vx: 0, vy: -60, life: 1.2, max: 1.2, text, color, size: 18 }); }
 
 // ---------- networking ----------
-function onPos({ t, p }) {
+function onPos({ t, p, c }) {
   for (const e of p) {
     let n = net.get(e[0]);
     if (!n) net.set(e[0], n = { buf: [], walk: 0 });
-    n.buf.push([t, e[1], e[2], e[3], e[4] / 100, e[5]]);
+    n.buf.push([t, e[1], e[2], e[3], e[4] / 100, e[5], e[6] || 0]);
     if (n.buf.length > 24) n.buf.shift();
-    if (S && S.me && e[0] === S.me.id) me.flag = e[5];
+    if (S && S.me && e[0] === S.me.id) { me.flag = e[5]; me.prog = e[6] || 0; }
   }
+  if (c) coins = c;
 }
 function sample(tag, rt) {
   const n = net.get(tag);
@@ -186,7 +189,7 @@ function sample(tag, rt) {
       if (!c) return a;
       const k = (rt - a[0]) / Math.max(1, c[0] - a[0]);
       let df = c[4] - a[4]; if (df > Math.PI) df -= TAU; if (df < -Math.PI) df += TAU;
-      return [rt, a[1] + (c[1] - a[1]) * k, a[2] + (c[2] - a[2]) * k, a[3] + (c[3] - a[3]) * k, a[4] + df * k, c[5]];
+      return [rt, a[1] + (c[1] - a[1]) * k, a[2] + (c[2] - a[2]) * k, a[3] + (c[3] - a[3]) * k, a[4] + df * k, c[5], c[6]];
     }
   }
   return b[b.length - 1];
@@ -201,7 +204,7 @@ function setupRound(v) {
     roundKey = key;
     lay = RS.layout(r.mode, r.seed);
     tiles = [new Array(RS.hexes.length).fill(0), new Array(RS.hexes.length).fill(0)];
-    parts = []; net.clear(); spect = null; me.flag = 0; me.wasOut = false; me.wasQ = false; me.layer = 1;
+    parts = []; coins = []; craters = []; me.prog = 0; net.clear(); spect = null; me.flag = 0; me.wasOut = false; me.wasQ = false; me.layer = 1;
   }
   if (r.fall) for (let l = 0; l < 2; l++) r.fall[l].forEach((t, i) => { if (t) tiles[l][i] = t; });
   if (v.me && v.me.spawn.n !== me.spawnN) {
@@ -582,6 +585,81 @@ function drawJump(c, st, r, pass) {
   c.fillStyle = '#ffd23f'; c.beginPath(); c.arc(J.cx, J.cy - 6, J.hub * 0.4, 0, TAU); c.fill();
 }
 
+function drawYard(c, st, r) {
+  const F = RS.FIELD, m = r.mode;
+  const pal = m === 'meteor' ? ['#3a2a24', '#5a4035', '#4b352c'] : m === 'coins' ? ['#2f5d3a', '#7cc46a', '#6db55c'] : ['#1f4d2c', '#86cf63', '#78c257'];
+  c.fillStyle = pal[0]; c.fillRect(-1000, -1000, F.w + 2000, F.h + 2000);
+  if (m === 'meteor') {
+    for (let i = 0; i < 40; i++) { c.fillStyle = `rgba(255,${80 + (i % 5) * 25},30,${0.18 + 0.12 * Math.sin(st / 600 + i)})`; c.beginPath(); c.arc((i * 263) % (F.w + 900) - 450, (i * 397) % (F.h + 900) - 450, 30 + (i % 4) * 14, 0, TAU); c.fill(); }
+  }
+  // the ground, with a soft checker
+  c.fillStyle = shade(pal[1], -0.35); c.beginPath(); c.roundRect(-14, -6, F.w + 28, F.h + 26, 40); c.fill();
+  c.fillStyle = pal[1]; c.beginPath(); c.roundRect(-14, -14, F.w + 28, F.h + 28, 40); c.fill();
+  c.save(); c.clip();
+  for (let x = 0; x < F.w; x += 100) for (let y = 0; y < F.h; y += 100) if (((x + y) / 100) % 2) { c.fillStyle = pal[2]; c.fillRect(x, y, 100, 100); }
+  if (m === 'meteor') for (const k of craters) {
+    const a = Math.max(0, 1 - (st - k.at) / 14000);
+    if (a <= 0) continue;
+    c.globalAlpha = a * 0.8; c.fillStyle = '#2a1a14'; c.beginPath(); c.ellipse(k.x, k.y, k.r * 0.8, k.r * 0.65, 0, 0, TAU); c.fill();
+    c.globalAlpha = a * 0.5; c.strokeStyle = '#ff7a2a'; c.lineWidth = 3; c.stroke(); c.globalAlpha = 1;
+  }
+  c.restore();
+  c.strokeStyle = m === 'meteor' ? '#ff7a2a' : '#f4f1de'; c.lineWidth = 6; c.beginPath(); c.roundRect(-14, -14, F.w + 28, F.h + 28, 40); c.stroke();
+  if (m === 'hill') drawHill(c, st, r);
+  if (m === 'coins') drawCoins(c, st);
+  if (m === 'meteor') drawMeteorShadows(c, st, r);
+}
+function drawHill(c, st, r) {
+  const t = st - (r.t0 || st), z = RS.hillAt(r.seed, t);
+  if (z.moving) { c.setLineDash([14, 12]); c.strokeStyle = 'rgba(255,226,122,.55)'; c.lineWidth = 4; c.beginPath(); c.arc(z.next.x, z.next.y, z.r, 0, TAU); c.stroke(); c.setLineDash([]); }
+  const pulse = 0.5 + 0.5 * Math.sin(st / 260);
+  const g = c.createRadialGradient(z.x, z.y, 10, z.x, z.y, z.r);
+  g.addColorStop(0, 'rgba(255,226,122,.65)'); g.addColorStop(1, `rgba(233,180,76,${0.25 + pulse * 0.15})`);
+  c.fillStyle = g; c.beginPath(); c.arc(z.x, z.y, z.r, 0, TAU); c.fill();
+  c.strokeStyle = '#ffe27a'; c.lineWidth = 6; c.beginPath(); c.arc(z.x, z.y, z.r, 0, TAU); c.stroke();
+  c.strokeStyle = `rgba(255,255,255,${0.5 * (1 - pulse)})`; c.lineWidth = 3; c.beginPath(); c.arc(z.x, z.y, z.r + 10 + pulse * 18, 0, TAU); c.stroke();
+  c.font = '40px serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.globalAlpha = 0.85; c.fillText('👑', z.x, z.y); c.globalAlpha = 1; c.textBaseline = 'alphabetic';
+  // a pointer from your bean when the zone is off screen-ish
+  if (S.me && S.me.inRound && !(me.flag & 6)) {
+    const dx = z.x - me.x, dy = z.y - me.y, d = Math.hypot(dx, dy);
+    if (d > z.r + 120) { const ux = dx / d, uy = dy / d, px = me.x + ux * 70, py = me.y + uy * 70; c.fillStyle = 'rgba(255,226,122,.9)'; c.beginPath(); c.moveTo(px + ux * 18, py + uy * 18); c.lineTo(px - uy * 10, py + ux * 10); c.lineTo(px + uy * 10, py - ux * 10); c.fill(); }
+  }
+}
+function drawCoins(c, st) {
+  for (const [id, x, y] of coins) {
+    const sx = Math.abs(Math.cos(st / 300 + id)), bob = Math.sin(st / 250 + id) * 3;
+    c.fillStyle = 'rgba(0,0,0,.2)'; c.beginPath(); c.ellipse(x, y + 12, 12, 5, 0, 0, TAU); c.fill();
+    c.fillStyle = '#c98a12'; c.beginPath(); c.ellipse(x, y - 6 + bob, 14 * Math.max(0.2, sx), 14, 0, 0, TAU); c.fill();
+    c.fillStyle = '#ffd23f'; c.beginPath(); c.ellipse(x, y - 8 + bob, 12 * Math.max(0.15, sx), 12, 0, 0, TAU); c.fill();
+    if (sx > 0.5) { c.fillStyle = '#c98a12'; c.font = '900 12px Inter, sans-serif'; c.textAlign = 'center'; c.fillText('H', x, y - 4 + bob); }
+  }
+}
+function drawMeteorShadows(c, st, r) {
+  const t = st - (r.t0 || st), W0 = RS.METEOR.warn;
+  for (const [mt, x, y, rad] of lay.meteors) {
+    if (mt - W0 > t) break;
+    if (mt < t) continue;
+    const k = 1 - (mt - t) / W0;
+    c.fillStyle = `rgba(200,20,20,${0.15 + k * 0.35})`; c.beginPath(); c.ellipse(x, y, rad, rad * 0.8, 0, 0, TAU); c.fill();
+    c.strokeStyle = `rgba(255,60,40,${0.5 + 0.4 * Math.sin(st / 70)})`; c.lineWidth = 3; c.beginPath(); c.ellipse(x, y, rad, rad * 0.8, 0, 0, TAU); c.stroke();
+    c.fillStyle = 'rgba(80,0,0,.35)'; c.beginPath(); c.ellipse(x, y, rad * k, rad * 0.8 * k, 0, 0, TAU); c.fill();
+  }
+}
+function drawMeteorRocks(c, st, r) {
+  const t = st - (r.t0 || st), W0 = RS.METEOR.warn;
+  for (const [mt, x, y, rad] of lay.meteors) {
+    if (mt - W0 > t) break;
+    if (mt < t) continue;
+    const left = (mt - t) / W0, h = left * 900, ox = left * 260;
+    const rx = x + ox, ry = y - h, size = rad * 0.45;
+    const tail = c.createLinearGradient(rx, ry, rx + 140, ry - 260);
+    tail.addColorStop(0, 'rgba(255,170,60,.8)'); tail.addColorStop(1, 'rgba(255,90,30,0)');
+    c.strokeStyle = tail; c.lineWidth = size * 1.3; c.lineCap = 'round'; c.beginPath(); c.moveTo(rx, ry); c.lineTo(rx + 140, ry - 260); c.stroke(); c.lineCap = 'butt';
+    c.fillStyle = '#5b3a2a'; c.beginPath(); c.arc(rx, ry, size, 0, TAU); c.fill();
+    c.fillStyle = '#ff9f1c'; c.beginPath(); c.arc(rx - size * 0.3, ry + size * 0.3, size * 0.45, 0, TAU); c.fill();
+  }
+}
+
 // ---------- the frame ----------
 let cv, cx, W = 0, H = 0, dpr = 1;
 function resize() {
@@ -602,10 +680,10 @@ function beans(st) {
     if (!s || !p || (s[5] & 2)) continue;
     const moved = Math.hypot(s[1] - (n.lx ?? s[1]), s[2] - (n.ly ?? s[2]));
     n.walk = moved > 0.4 ? n.walk + moved * 0.06 : n.walk * 0.8; n.lx = s[1]; n.ly = s[2];
-    out.push({ tag, x: s[1], y: s[2], z: s[3], f: s[4], color: p.color, hat: p.hat, name: p.name, walk: n.walk, bomb: !!(s[5] & 1), q: !!(s[5] & 4), layer: (s[5] & 8) ? 0 : 1, t });
+    out.push({ tag, x: s[1], y: s[2], z: s[3], f: s[4], color: p.color, hat: p.hat, name: p.name, walk: n.walk, bomb: !!(s[5] & 1), q: !!(s[5] & 4), layer: (s[5] & 8) ? 0 : 1, prog: s[6] || 0, t });
   }
   if (S.me && S.me.inRound && !(me.flag & 2) && !S.me.out) {
-    out.push({ tag: S.me.id, x: me.x, y: me.y, z: me.z, f: me.f, color: S.me.color, hat: S.me.hat, name: S.me.name, walk: me.walk, bomb: !!(me.flag & 1), q: !!(me.flag & 4),
+    out.push({ tag: S.me.id, x: me.x, y: me.y, z: me.z, f: me.f, color: S.me.color, hat: S.me.hat, name: S.me.name, walk: me.walk, bomb: !!(me.flag & 1), q: !!(me.flag & 4), prog: me.prog,
       layer: (me.flag & 8) ? 0 : 1, me: true, stun: performance.now() < me.stunUntil, t, pit: performance.now() < me.pitUntil });
   }
   return out.sort((a, b) => a.y - b.y);
@@ -629,14 +707,14 @@ function render(st) {
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   const list = beans(st);
   const tg = camTarget(list, r);
-  const VIEW = { lights: [1350, 950], obstacle: [1300, 820], bomb: [1250, 950], tiles: [1150, 1050], safe: [1000, 1000], glass: [1300, 820], jump: [1080, 1080] };
+  const VIEW = { hill: [1250, 950], coins: [1250, 950], meteor: [1300, 1000], lights: [1350, 950], obstacle: [1300, 820], bomb: [1250, 950], tiles: [1150, 1050], safe: [1000, 1000], glass: [1300, 820], jump: [1080, 1080] };
   const ar = r.mode === 'arena' ? Math.max(700, RS.arenaRadius(st - (r.t0 || st)) * 2 + 260) : 0;
   const [vw, vh] = r.mode === 'arena' ? [ar, ar] : VIEW[r.mode];
   const want = Math.max(0.5, Math.min(1.2, Math.min(W / vw, H / vh)));
   cam.s += (want - cam.s) * (Math.abs(want - cam.s) > 0.3 ? 1 : 0.05);
   const lead = (r.mode === 'lights' || r.mode === 'obstacle' || r.mode === 'glass') ? Math.min(200, W / cam.s * 0.18) : 0;
   let gx = tg.x + lead, gy = tg.y;
-  if (r.mode === 'safe' || r.mode === 'arena' || r.mode === 'jump') { gx = lay.w / 2 * 0.6 + tg.x * 0.4; gy = lay.h / 2 * 0.6 + tg.y * 0.4; }
+  if (r.mode === 'safe' || r.mode === 'arena' || r.mode === 'jump' || r.mode === 'hill' || r.mode === 'coins' || r.mode === 'meteor') { gx = lay.w / 2 * 0.6 + tg.x * 0.4; gy = lay.h / 2 * 0.6 + tg.y * 0.4; }
   cam.x += (gx - cam.x) * 0.12; cam.y += (gy - cam.y) * 0.12;
   if (Math.abs(gx - cam.x) > 1500 || Math.abs(gy - cam.y) > 1500) { cam.x = gx; cam.y = gy; }
   c.fillStyle = '#000'; c.fillRect(0, 0, W, H);
@@ -652,10 +730,11 @@ function render(st) {
   else if (r.mode === 'safe') drawSafe(c, st, r);
   else if (r.mode === 'arena') drawArena(c, st, r);
   else if (r.mode === 'glass') drawGlass(c, st, r);
+  else if (r.mode === 'hill' || r.mode === 'coins' || r.mode === 'meteor') drawYard(c, st, r);
   else if (r.mode === 'jump') drawJump(c, st, r, 0);
   const drawList = arr => {
     for (const b of arr) drawBean(c, { ...b, alpha: b.q ? 0.55 : b.pit ? Math.max(0, (me.pitUntil - performance.now()) / 800) : 1, scale: b.pit ? Math.max(0.2, (me.pitUntil - performance.now()) / 800) : (b.layer === 0 && r.mode === 'tiles' ? 0.88 : 1) });
-    for (const b of arr) drawName(c, b.x, b.y, b.z, b.name, !!b.me, b.q ? ' ✓' : '', b.bomb);
+    for (const b of arr) drawName(c, b.x, b.y, b.z, b.name, !!b.me, b.q ? ' ✓' : r.mode === 'coins' ? ` 🪙${b.prog || 0}` : r.mode === 'hill' ? ` ${Math.round((b.prog || 0) * 10000 / RS.HILL.goal)}%` : '', b.bomb);
   };
   if (r.mode === 'tiles') {
     c.fillStyle = '#120c2e'; c.fillRect(-1200, -1200, lay.w + 2400, lay.h + 2400);
@@ -669,6 +748,7 @@ function render(st) {
     drawJump(c, st, r, 1);
     drawList(list.filter(b => b.z > 12));
   } else drawList(list);
+  if (r.mode === 'meteor') drawMeteorRocks(c, st, r);
   // particles
   const dt = 1 / 60;
   parts = parts.filter(p => (p.life -= dt) > 0);
@@ -717,6 +797,20 @@ function hud(st, info) {
     } else if (r.mode === 'tiles') ban = (me.flag & 8) ? '⚠️ Bottom floor! One more fall and you\'re out' : 'Keep moving!';
     else if (r.mode === 'arena') { const rad = RS.arenaRadius(st - r.t0); ban = rad < 620 ? '🔥 The arena is shrinking!' : '👑 Last one standing wins'; cls = rad < 620 ? 'warn' : ''; }
     else if (r.mode === 'obstacle' && st - r.t0 < 6000) ban = 'Jump the red bars · avoid the pits';
+    else if (r.mode === 'hill') {
+      const z = RS.hillAt(r.seed, st - r.t0), mine = S.me && S.me.inRound && !(me.flag & 6), pct = Math.round(me.prog * 10000 / RS.HILL.goal);
+      const inZone = mine && Math.hypot(me.x - z.x, me.y - z.y) < z.r;
+      ban = mine ? `👑 Crown meter ${pct}%${inZone ? ' · filling!' : ' · get in the zone!'}` : z.moving ? '👑 The zone is moving…' : '';
+      cls = inZone ? 'go' : '';
+    } else if (r.mode === 'coins') {
+      const mine = S.me && S.me.inRound && !(me.flag & 6);
+      ban = mine ? `🪙 ${me.prog} / ${RS.COIN.goal} coins` : ''; cls = me.prog >= RS.COIN.goal - 2 && mine ? 'go' : '';
+    } else if (r.mode === 'meteor') {
+      const t = st - r.t0, mine = S.me && S.me.inRound && !(me.flag & 6);
+      const under = mine && lay.meteors.some(([mt, x, y, rad]) => mt > t && mt - RS.METEOR.warn < t && Math.hypot(me.x - x, me.y - y) < rad + 6);
+      ban = under ? '⚠️ MOVE! A meteor is coming down on you!' : t < 6000 ? 'Stay out of the red shadows!' : '';
+      cls = under ? 'stop' : '';
+    }
     else if (r.mode === 'glass' && st - r.t0 < 7000) ban = 'Jump across · wrong panel = back to the start';
     else if (r.mode === 'jump') { const t = st - r.t0, two = t > RS.JUMP.second - 3000; ban = t < 6000 ? 'Jump the spinning bar!' : two && t < RS.JUMP.second + 3000 ? '⚠️ A second bar is joining!' : ''; cls = two && t < RS.JUMP.second + 3000 ? 'warn' : ''; }
   }
@@ -742,7 +836,8 @@ function hud(st, info) {
 
 function introHTML(v) {
   const r = v.round, M = MODES[r.mode];
-  const goal = v.points ? (M.kind === 'final' ? 'Last round · the survivors score the most points' : 'Everyone plays · points for your placing') : M.kind === 'race' ? `The first <b>${r.keep}</b> of ${r.startCount} to finish go through` : M.kind === 'final' ? `<b>${r.startCount}</b> finalists · last one standing wins` : `<b>${r.keep}</b> of ${r.startCount} go through`;
+  const meter = r.mode === 'hill' ? 'fill their crown meter' : r.mode === 'coins' ? `collect ${RS.COIN.goal} coins` : 'finish';
+  const goal = v.points ? (M.kind === 'final' ? 'Last round · the survivors score the most points' : 'Everyone plays · points for your placing') : M.kind === 'race' ? `The first <b>${r.keep}</b> of ${r.startCount} to ${meter} go through` : M.kind === 'final' ? `<b>${r.startCount}</b> finalists · last one standing wins` : `<b>${r.keep}</b> of ${r.startCount} go through`;
   const watching = !v.me || !v.me.inRound;
   return `<div class="ry-card ry-intro">
     <small>Round ${v.roundNo} of ${v.plan.length}${M.kind === 'final' ? ' · THE FINAL' : ''}</small>
@@ -1028,6 +1123,13 @@ Party.boot({
         else if (f.k === 'out') { const p = playerOf(f.id); burst(f.x, f.y, p ? p.color : '#fff', 16, 200, 5, 0.8); textPop(f.x, f.y - 40, '💨'); }
         else if (f.k === 'pass') { burst(f.x, f.y, '#ffd23f', 10, 160, 4, 0.5); Party.tone(700, 0.06, 'square', 0.04); }
         else if (f.k === 'glass') { burst(f.x, f.y, 'rgba(190,230,255,.9)', 26, 300, 5, 0.9); Party.tone(1400, 0.12, 'triangle', 0.06); Party.tone(900, 0.2, 'sawtooth', 0.03); if (S && S.me && f.id === S.me.id) shake = 10; }
+        else if (f.k === 'meteor') {
+          craters.push({ x: f.x, y: f.y, r: f.r, at: Party.now() }); if (craters.length > 60) craters.shift();
+          burst(f.x, f.y, '#ff9f1c', 22, 320, 7, 0.8); burst(f.x, f.y, '#5b3a2a', 12, 200, 8, 1);
+          const d = Math.hypot(me.x - f.x, me.y - f.y); if (d < 500) { shake = Math.max(shake, 10 * (1 - d / 500)); Party.tone(70, 0.25, 'sawtooth', 0.05 * (1 - d / 500)); }
+        }
+        else if (f.k === 'coin') { burst(f.x, f.y - 8, '#ffd23f', 10, 140, 4, 0.5); if (S && S.me && f.id === S.me.id) { Party.tone(1320, 0.06, 'square', 0.04); setTimeout(() => Party.tone(1760, 0.08, 'square', 0.04), 60); } }
+        else if (f.k === 'steal') { textPop(f.x, f.y - 50, '-🪙', '#ffd23f'); if (S && S.me && f.id === S.me.id) { shake = 6; sfx.hit(); } }
         else if (f.k === 'fall') { burst(f.x, f.y, '#8e9cff', 12, 160, 4, 0.6); textPop(f.x, f.y - 40, '💫'); if (S && S.me && f.id === S.me.id) { shake = 8; sfx.out(); } }
         else if (f.k === 'drop') { burst(f.x, f.y, '#c9b8f0', 12, 150, 4, 0.6); if (S && S.me && f.id === S.me.id) { shake = 8; sfx.hit(); } }
       }

@@ -24,12 +24,18 @@
       rules: ['Cross the chasm by jumping from panel to panel.', 'In every row, one of the two panels is fragile. Step on it and you fall back to the start.', 'Broken panels stay broken and safe panels glow green. The first {keep} across go through.'] },
     jump: { name: 'Jump or Die', icon: '🌀', kind: 'survive', time: 80000,
       rules: ['A bar sweeps around the platform, faster and faster.', 'Jump over it as it passes. Get hit and you are out.', 'A second bar joins later. Don\'t fall off the edge!'] },
+    hill: { name: 'King of the Hill', icon: '⛰️', kind: 'race', time: 100000,
+      rules: ['Stand in the glowing crown zone to fill your meter. The zone moves around.', 'Your meter fills at half speed while others share the zone. Dive to shove them out.', 'The first {keep} to fill their meter go through.'] },
+    coins: { name: 'Coin Rush', icon: '🪙', kind: 'race', time: 90000,
+      rules: ['Grab the coins scattered around the yard.', 'Dive into someone to knock a coin out of their pocket.', 'The first {keep} to collect 8 coins go through.'] },
+    meteor: { name: 'Meteor Shower', icon: '☄️', kind: 'survive', time: 90000,
+      rules: ['Meteors rain down on the crater. A red shadow shows where each one lands.', 'Get out of the shadow before it hits. Jumping won\'t save you!', 'It gets heavier over time. The last {keep} standing go through.'] },
     safe: { name: 'Safe Spot', icon: '⭐', kind: 'survive', time: 100000,
       rules: ['A symbol appears. Stand on a tile that shows it.', 'When the timer ends, every other tile drops away.', 'It gets faster and there are fewer safe tiles each time.'] },
     arena: { name: 'Battle Arena', icon: '👑', kind: 'final', time: 150000,
       rules: ['Dive into players to knock them back.', 'The platform keeps shrinking. Fall off and you are out.', 'The last one standing wins the crown.'] },
   };
-  const PRE = ['lights', 'bomb', 'tiles', 'glass', 'jump', 'obstacle', 'safe'];
+  const PRE = ['lights', 'bomb', 'tiles', 'glass', 'jump', 'hill', 'coins', 'meteor', 'obstacle', 'safe'];
   const PLAYLISTS = { quick: ['lights', 'tiles'], standard: ['lights', 'bomb', 'tiles', 'glass', 'jump'], full: PRE };
   const POINTS = [12, 10, 8, 7, 6, 5, 4, 3, 2]; // then 1 for everyone else who took part
   const SYMBOLS = ['⭐', '🍎', '🌙', '⚡', '💎', '🍀'];
@@ -201,6 +207,34 @@
     return out;
   }
 
+  // ----- the yard: King of the Hill, Coin Rush and Meteor Shower share one open field -----
+  const FIELD = { w: 1400, h: 1000 };
+  const HILL = { r: 125, goal: 8000, hold: 9000, move: 2200 };
+  // where the crown zone is at time t: it rests, then glides to its next spot
+  function hillAt(seed, t) {
+    const r = rng(seed ^ 0x4111), pts = [];
+    for (let i = 0; i < 16; i++) pts.push({ x: 260 + r() * (FIELD.w - 520), y: 230 + r() * (FIELD.h - 460) });
+    pts[0] = { x: FIELD.w / 2, y: FIELD.h / 2 };
+    const seg = HILL.hold + HILL.move, i = Math.min(15, Math.floor(Math.max(0, t) / seg)), k = (Math.max(0, t) - i * seg - HILL.hold) / HILL.move;
+    const a = pts[i], b = pts[Math.min(15, i + 1)];
+    if (k <= 0) return { x: a.x, y: a.y, r: HILL.r, moving: false, next: b };
+    const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+    return { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e, r: HILL.r, moving: true, next: b };
+  }
+  const COIN = { goal: 8, reach: 30 };
+  const METEOR = { warn: 1600 };
+  // every meteor of a round: [impact time, x, y, radius]; they come faster and bigger as time goes on
+  function meteors(seed) {
+    const r = rng(seed ^ 0x3e7e), out = [];
+    let t = 2500;
+    while (t < 100000) {
+      const k = Math.min(1, t / 70000);
+      out.push([Math.round(t), Math.round(60 + r() * (FIELD.w - 120)), Math.round(60 + r() * (FIELD.h - 120)), Math.round(62 + k * 48 + r() * 20)]);
+      t += (950 - k * 700) * (0.6 + r() * 0.8);
+    }
+    return out;
+  }
+
   // ----- Bomb Tag arena -----
   const BOMB = { w: 1600, h: 1100, pillars: [{ x: 420, y: 330, r: 62 }, { x: 1180, y: 330, r: 62 }, { x: 420, y: 770, r: 62 }, { x: 1180, y: 770, r: 62 }, { x: 800, y: 550, r: 85 }] };
 
@@ -214,6 +248,8 @@
     if (mode === 'glass') return { w: GLASS.w, h: GLASS.h, finish: GLASS.finish };
     if (mode === 'jump') return { w: 1000, h: 1000, open: true };
     if (mode === 'arena') return { w: 1400, h: 1400, open: true };
+    if (mode === 'hill' || mode === 'coins') return { w: FIELD.w, h: FIELD.h };
+    if (mode === 'meteor') return { w: FIELD.w, h: FIELD.h, meteors: meteors(seed) };
     return { w: 1000, h: 1000 };
   }
 
@@ -233,6 +269,8 @@
       for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; out.push({ x: JUMP.cx + Math.cos(a) * 240, y: JUMP.cy + Math.sin(a) * 240 }); }
     } else if (mode === 'safe') {
       for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; out.push({ x: 425 + Math.cos(a) * 300, y: 425 + Math.sin(a) * 300 }); }
+    } else if (mode === 'hill' || mode === 'coins' || mode === 'meteor') {
+      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; out.push({ x: FIELD.w / 2 + Math.cos(a) * 520, y: FIELD.h / 2 + Math.sin(a) * 360 }); }
     } else if (mode === 'bomb') {
       for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; out.push({ x: 800 + Math.cos(a) * 560, y: 550 + Math.sin(a) * 380 }); }
     } else {
@@ -241,6 +279,6 @@
     return out;
   }
 
-  return { POINTS, GLASS, glassAt, JUMP, jumpAngle, jumpBars, R, SPEED, DASH, DASH_CD, JUMP_V, GRAV, COLORS, HATS, MODES, PRE, PLAYLISTS, SYMBOLS, rng, lightSchedule, lightAt,
+  return { FIELD, HILL, hillAt, COIN, METEOR, meteors, POINTS, GLASS, glassAt, JUMP, jumpAngle, jumpBars, R, SPEED, DASH, DASH_CD, JUMP_V, GRAV, COLORS, HATS, MODES, PRE, PLAYLISTS, SYMBOLS, rng, lightSchedule, lightAt,
     HEX, hexes, hexAt, CELL, GRID, cellAt, ACX, ACY, arenaRadius, course, courseCollide, sweeperAngle, wallGap, pusherY, layout, spawns, COURSE_H, SECTION_W };
 });

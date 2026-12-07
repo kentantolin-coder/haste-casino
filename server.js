@@ -154,7 +154,7 @@ setInterval(() => {
   for (const g of games.values()) {
     if (!isRoyale(g) || g.phase === 'lobby' || g.phase === 'final') continue;
     if (g.tick()) broadcast(g);
-    if (g.phase !== 'lobby' && g.phase !== 'final') io.to(g.id).volatile.emit('ry:p', { t: g.clock(), p: g.positions() });
+    if (g.phase !== 'lobby' && g.phase !== 'final') io.to(g.id).volatile.emit('ry:p', { t: g.clock(), p: g.positions(), ...(g.posExtra() || {}) });
     if (g.knocks.length) { io.to(g.id).emit('ry:knock', g.knocks); g.knocks = []; }
     if (g.tileEv.length) { io.to(g.id).emit('ry:tiles', g.tileEv); g.tileEv = []; }
     if (g.fx.length) { io.to(g.id).emit('ry:fx', g.fx); g.fx = []; }

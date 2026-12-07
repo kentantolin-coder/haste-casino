@@ -33,7 +33,8 @@ const ids = (g, f = () => true) => Object.values(g.players).filter(f);
 {
   const h = game(30, { length: 'full' });
   assert.strictEqual(h.g.start(), null);
-  assert.deepStrictEqual(h.g.plan, ['lights', 'bomb', 'tiles', 'glass', 'jump', 'obstacle', 'safe', 'arena']);
+  assert.deepStrictEqual(h.g.plan, [...RS.PRE, 'arena']);
+  assert.strictEqual(RS.PRE.length, 10);
   const sizes = [];
   for (let guard = 0; guard < 20000 && h.g.phase !== 'final'; guard++) {
     if (h.g.phase === 'intro' && !sizes.some(x => x[3] === h.g.roundNo)) sizes.push([h.g.round.mode, h.g.round.startCount, h.g.round.keep, h.g.roundNo]);
@@ -44,7 +45,7 @@ const ids = (g, f = () => true) => Object.values(g.players).filter(f);
   assert.strictEqual(h.g.phase, 'final');
   // nobody ran, so only 2 got through round 1 and the rounds in between are skipped
   assert.deepStrictEqual(sizes.map(s => s[0]), ['lights', 'arena']);
-  assert.strictEqual(sizes[0][2], 26); // 7 rounds before the final: 30 → 26 → …
+  assert.strictEqual(sizes[0][2], 27); // 10 rounds before the final: 30 → 27 → …
   const r = h.g.result;
   assert.strictEqual(r.standings.length, 30);
   assert.ok(r.winners.length >= 1);
@@ -242,6 +243,80 @@ const ids = (g, f = () => true) => Object.values(g.players).filter(f);
   assert.ok(!b.out, 'jumped');
   assert.ok(!c.out, 'not reached yet');
   console.log('royale jump ok');
+}
+
+// king of the hill: time in the zone fills your meter, sharing it halves the speed, a full meter qualifies
+{
+  const h = game(4, {});
+  h.g.start();
+  const g = h.g;
+  g.plan = ['hill', 'arena']; g.beginRound(1); toPlay(h);
+  const [a, b, c] = g.active();
+  const place = (p, x, y) => { p.posAt -= 1e6; g.move(p.id, [x, y, 0, 0]); };
+  const z = () => RS.hillAt(g.round.seed, h.now() - g.round.t0);
+  const sec = () => { for (let i = 0; i < 10; i++) h.adv(100); };
+  place(a, z().x, z().y); place(c, 30, 30);
+  sec();
+  assert.ok(a.prog >= 900 && a.prog <= 1100, 'alone: full speed ' + a.prog);
+  assert.strictEqual(c.prog, 0, 'outside: nothing');
+  place(b, z().x + 10, z().y); const before = a.prog;
+  sec();
+  assert.ok(a.prog - before <= 600 && b.prog > 0, 'shared: half speed');
+  // the meter shows in the position stream, in tenths of a second
+  assert.strictEqual(g.positions().find(e => e[0] === g.pub(a.id))[6], Math.floor(a.prog / 100));
+  for (let i = 0; i < 200 && !a.q; i++) { const q = z(); g.move(a.id, [q.x, q.y, 0, 0]); g.move(b.id, [b.x, b.y, 0, 0]); g.move(c.id, [c.x, c.y, 0, 0]); h.adv(100); }
+  assert.ok(a.q, 'full meter qualifies');
+  // the zone moves around over the round
+  const p0 = RS.hillAt(5, 0), p1 = RS.hillAt(5, RS.HILL.hold + RS.HILL.move + 10);
+  assert.ok(Math.hypot(p0.x - p1.x, p0.y - p1.y) > 1 && RS.hillAt(5, RS.HILL.hold + 100).moving);
+  console.log('royale hill ok');
+}
+
+// coin rush: walking over a coin collects it and a new one appears; a dive knocks one loose; 8 coins qualify
+{
+  const h = game(3, {});
+  h.g.start();
+  const g = h.g;
+  g.plan = ['coins', 'arena']; g.beginRound(1); toPlay(h);
+  const [a, b] = g.active(), r = g.round, n = r.coins.length;
+  assert.ok(n >= 10);
+  const c0 = r.coins[0];
+  a.posAt -= 1e6; g.move(a.id, [c0.x, c0.y, 0, 0]);
+  h.adv(100);
+  assert.strictEqual(a.prog, 1);
+  assert.strictEqual(r.coins.length, n, 'a new coin replaces it');
+  assert.ok(!r.coins.some(c => c.id === c0.id));
+  assert.deepStrictEqual(Object.keys(g.posExtra()), ['c']);
+  // b dives into a: a drops a coin
+  b.posAt -= 1e6; g.move(b.id, [a.x - 30, a.y, 0, 0]); b.f = 0;
+  g.act(b.id);
+  assert.strictEqual(a.prog, 0);
+  assert.strictEqual(r.coins.length, n + 1);
+  // collect up to the goal
+  for (let i = 0; i < 40 && !a.q; i++) { const c = r.coins.find(c => Math.hypot(c.x - b.x, c.y - b.y) > 80); a.posAt -= 1e6; g.move(a.id, [c.x, c.y, 0, 0]); g.move(b.id, [b.x, b.y, 0, 0]); h.adv(100); }
+  assert.ok(a.q && a.prog === RS.COIN.goal);
+  console.log('royale coins ok');
+}
+
+// meteor shower: a meteor knocks out whoever is under it when it lands, jumping or not
+{
+  const h = game(4, {});
+  h.g.start();
+  const g = h.g;
+  g.plan = ['meteor', 'arena']; g.beginRound(1); toPlay(h);
+  const [a, b, c, d] = g.active(), [t, x, y, rad] = g.round.lay.meteors[0];
+  assert.deepStrictEqual(g.round.lay.meteors, RS.meteors(g.round.seed), 'every browser sees the same meteors');
+  const far = (x + 600) % RS.FIELD.w;
+  a.posAt -= 1e6; g.move(a.id, [x, y, 0, 0]);
+  b.posAt -= 1e6; g.move(b.id, [x + rad * 0.5, y, 40, 0]);
+  c.posAt -= 1e6; g.move(c.id, [far, (y + 400) % RS.FIELD.h, 0, 0]);
+  d.posAt -= 1e6; g.move(d.id, [(far + 300) % RS.FIELD.w, (y + 400) % RS.FIELD.h, 0, 0]);
+  for (let ms = 0; ms < t + 100; ms += 100) { for (const p of [a, b, c, d]) if (!p.out) g.move(p.id, [p.x, p.y, p.z, 0]); h.adv(100); }
+  assert.ok(a.out && b.out, 'squashed ' + JSON.stringify([a.out, b.out, a.x, a.y, b.x, b.y, x, y, rad, g.phase]));
+  assert.ok(!c.out || g.round.lay.meteors.slice(1).some(m => m[0] <= t + 100), 'far away is safe');
+  const M = RS.meteors(9);
+  assert.ok(M[M.length - 1][0] > 90000 && M.every((m, i) => !i || m[0] > M[i - 1][0]));
+  console.log('royale meteor ok');
 }
 
 // score mode: everyone plays every round, points decide
