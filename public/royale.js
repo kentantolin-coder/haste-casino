@@ -207,7 +207,7 @@ function setupRound(v) {
   if (v.me && v.me.spawn.n !== me.spawnN) {
     me.spawnN = v.me.spawn.n;
     Object.assign(me, { x: v.me.spawn.x, y: v.me.spawn.y, z: 0, vz: 0, vx: 0, vy: 0, kx: 0, ky: 0, stunUntil: 0, pitUntil: 0 });
-    me.f = (r.mode === 'lights' || r.mode === 'obstacle') ? 0 : Math.atan2(lay.h / 2 - me.y, lay.w / 2 - me.x);
+    me.f = (r.mode === 'lights' || r.mode === 'obstacle' || r.mode === 'glass') ? 0 : Math.atan2(lay.h / 2 - me.y, lay.w / 2 - me.x);
   }
 }
 
@@ -513,6 +513,75 @@ function drawArena(c, st, r) {
   c.lineWidth = 8; c.beginPath(); c.arc(RS.ACX, RS.ACY, rad - 4, 0, TAU); c.stroke();
 }
 
+function drawGlass(c, st, r) {
+  const G = RS.GLASS, gl = r.glass || { broken: [], proven: [] };
+  const gr = c.createLinearGradient(0, -500, 0, G.h + 500);
+  gr.addColorStop(0, '#0b1026'); gr.addColorStop(0.5, '#151a3d'); gr.addColorStop(1, '#0b1026');
+  c.fillStyle = gr; c.fillRect(-1000, -800, G.w + 2000, G.h + 1600);
+  // mist far below
+  for (let i = 0; i < 18; i++) {
+    const x = (i * 173 + st / 40) % (G.w + 600) - 300, y = (i * 97) % G.h;
+    c.fillStyle = 'rgba(120,140,255,.06)'; c.beginPath(); c.ellipse(x, y, 220, 60, 0, 0, TAU); c.fill();
+  }
+  // support beams under every lane
+  c.strokeStyle = '#3a4170'; c.lineWidth = 10;
+  for (const ly of G.lanes) { c.beginPath(); c.moveTo(G.startEnd, ly - G.ph / 2 - 8); c.lineTo(G.finishX, ly - G.ph / 2 - 8); c.stroke(); c.beginPath(); c.moveTo(G.startEnd, ly + G.ph / 2 + 8); c.lineTo(G.finishX, ly + G.ph / 2 + 8); c.stroke(); }
+  // start and finish decks
+  const deck = (x0, x1, col) => {
+    c.fillStyle = shade(col, -0.45); c.fillRect(x0, 90 + 18, x1 - x0, 520);
+    c.fillStyle = col; c.fillRect(x0, 90, x1 - x0, 520);
+    c.strokeStyle = 'rgba(0,0,0,.12)'; c.lineWidth = 2; for (let x = x0; x < x1; x += 40) { c.beginPath(); c.moveTo(x, 90); c.lineTo(x, 610); c.stroke(); }
+  };
+  deck(-200, G.startEnd, '#b98a5a'); deck(G.finishX, G.w + 200, '#b98a5a');
+  for (let y = 90; y < 610; y += 35) for (let k = 0; k < 2; k++) { c.fillStyle = ((y / 35 + k) % 2) ? '#111' : '#fff'; c.fillRect(G.finish + k * 18, y, 18, 35); }
+  // panels
+  for (let row = 0; row < G.rows; row++) for (let lane = 0; lane < 2; lane++) {
+    const key = row * 2 + lane, x = G.x0 + row * G.step, y = G.lanes[lane] - G.ph / 2;
+    if (gl.broken.includes(key)) {
+      c.strokeStyle = 'rgba(180,220,255,.35)'; c.lineWidth = 3; c.setLineDash([8, 8]); c.strokeRect(x, y, G.pw, G.ph); c.setLineDash([]);
+      continue;
+    }
+    const proven = gl.proven.includes(key);
+    c.fillStyle = proven ? 'rgba(90,255,170,.35)' : 'rgba(150,210,255,.28)';
+    c.beginPath(); c.roundRect(x, y, G.pw, G.ph, 6); c.fill();
+    c.strokeStyle = proven ? '#5affaa' : 'rgba(210,240,255,.85)'; c.lineWidth = proven ? 5 : 3; c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(x + 14, y + 20); c.lineTo(x + 50, y + 8 + 4); c.moveTo(x + 14, y + 40); c.lineTo(x + 80, y + 14); c.stroke();
+    if (row === 0) { c.fillStyle = 'rgba(255,255,255,.5)'; c.font = '700 18px Inter, sans-serif'; c.textAlign = 'center'; c.fillText(lane ? '▼' : '▲', x + G.pw / 2, y + G.ph / 2 + 6); }
+  }
+}
+
+function drawJump(c, st, r, pass) {
+  const J = RS.JUMP, t = st - (r.t0 || st);
+  if (pass === 0) {
+    c.fillStyle = '#1a0f2e'; c.fillRect(-1200, -1200, 3400, 3400);
+    for (let i = 0; i < 70; i++) { c.fillStyle = `rgba(255,255,255,${0.15 + (i % 6) / 12})`; c.fillRect((i * 173) % 2200 - 600, (i * 311) % 2200 - 600, 2, 2); }
+    c.fillStyle = '#2b1d4a'; c.beginPath(); c.arc(J.cx, J.cy + 22, J.r, 0, TAU); c.fill();
+    const g = c.createRadialGradient(J.cx - 120, J.cy - 120, 20, J.cx, J.cy, J.r);
+    g.addColorStop(0, '#7de2d1'); g.addColorStop(1, '#2ec4b6');
+    c.fillStyle = g; c.beginPath(); c.arc(J.cx, J.cy, J.r, 0, TAU); c.fill();
+    c.strokeStyle = 'rgba(255,255,255,.25)'; c.lineWidth = 3;
+    for (let k = 90; k < J.r; k += 90) { c.beginPath(); c.arc(J.cx, J.cy, k, 0, TAU); c.stroke(); }
+    c.strokeStyle = '#ffd23f'; c.lineWidth = 8; c.beginPath(); c.arc(J.cx, J.cy, J.r - 4, 0, TAU); c.stroke();
+    // shadows of the bars on the floor
+    for (const [a] of RS.jumpBars(t)) {
+      c.strokeStyle = 'rgba(0,0,0,.25)'; c.lineWidth = 26; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(J.cx + 8, J.cy + 14); c.lineTo(J.cx + Math.cos(a) * J.len + 8, J.cy + Math.sin(a) * J.len + 14); c.stroke(); c.lineCap = 'butt';
+    }
+    return;
+  }
+  for (const [a, live] of RS.jumpBars(t)) {
+    const ex = J.cx + Math.cos(a) * J.len, ey = J.cy + Math.sin(a) * J.len;
+    c.globalAlpha = live ? 1 : 0.35 + 0.25 * Math.sin(st / 90);
+    c.lineCap = 'round';
+    c.strokeStyle = '#e63946'; c.lineWidth = 20; c.beginPath(); c.moveTo(J.cx, J.cy - 6); c.lineTo(ex, ey - 6); c.stroke();
+    c.strokeStyle = '#fff'; c.setLineDash([18, 22]); c.beginPath(); c.moveTo(J.cx, J.cy - 6); c.lineTo(ex, ey - 6); c.stroke(); c.setLineDash([]);
+    c.lineCap = 'butt'; c.globalAlpha = 1;
+  }
+  c.fillStyle = '#3d405b'; c.beginPath(); c.arc(J.cx, J.cy - 6, J.hub, 0, TAU); c.fill();
+  c.fillStyle = '#ffd23f'; c.beginPath(); c.arc(J.cx, J.cy - 6, J.hub * 0.4, 0, TAU); c.fill();
+}
+
 // ---------- the frame ----------
 let cv, cx, W = 0, H = 0, dpr = 1;
 function resize() {
@@ -546,9 +615,10 @@ function camTarget(list, r) {
   const mine = list.find(b => b.me);
   if (mine) return mine;
   if (spect) { const s = list.find(b => b.tag === spect); if (s) return s; }
-  const alive = list.filter(b => !b.q || r.mode === 'lights' || r.mode === 'obstacle');
+  const race = MODES[r.mode].kind === 'race';
+  const alive = list.filter(b => !b.q || race);
   if (!alive.length) return { x: lay.w / 2, y: lay.h / 2 };
-  const best = (r.mode === 'lights' || r.mode === 'obstacle') ? alive.filter(b => !b.q).sort((a, b) => b.x - a.x)[0] || alive[0] : alive[0];
+  const best = race ? alive.filter(b => !b.q).sort((a, b) => b.x - a.x)[0] || alive[0] : alive[0];
   spect = best.tag;
   return best;
 }
@@ -559,14 +629,14 @@ function render(st) {
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   const list = beans(st);
   const tg = camTarget(list, r);
-  const VIEW = { lights: [1350, 950], obstacle: [1300, 820], bomb: [1250, 950], tiles: [1150, 1050], safe: [1000, 1000] };
+  const VIEW = { lights: [1350, 950], obstacle: [1300, 820], bomb: [1250, 950], tiles: [1150, 1050], safe: [1000, 1000], glass: [1300, 820], jump: [1080, 1080] };
   const ar = r.mode === 'arena' ? Math.max(700, RS.arenaRadius(st - (r.t0 || st)) * 2 + 260) : 0;
   const [vw, vh] = r.mode === 'arena' ? [ar, ar] : VIEW[r.mode];
   const want = Math.max(0.5, Math.min(1.2, Math.min(W / vw, H / vh)));
   cam.s += (want - cam.s) * (Math.abs(want - cam.s) > 0.3 ? 1 : 0.05);
-  const lead = (r.mode === 'lights' || r.mode === 'obstacle') ? Math.min(200, W / cam.s * 0.18) : 0;
+  const lead = (r.mode === 'lights' || r.mode === 'obstacle' || r.mode === 'glass') ? Math.min(200, W / cam.s * 0.18) : 0;
   let gx = tg.x + lead, gy = tg.y;
-  if (r.mode === 'safe' || r.mode === 'arena') { gx = lay.w / 2 * 0.6 + tg.x * 0.4; gy = lay.h / 2 * 0.6 + tg.y * 0.4; }
+  if (r.mode === 'safe' || r.mode === 'arena' || r.mode === 'jump') { gx = lay.w / 2 * 0.6 + tg.x * 0.4; gy = lay.h / 2 * 0.6 + tg.y * 0.4; }
   cam.x += (gx - cam.x) * 0.12; cam.y += (gy - cam.y) * 0.12;
   if (Math.abs(gx - cam.x) > 1500 || Math.abs(gy - cam.y) > 1500) { cam.x = gx; cam.y = gy; }
   c.fillStyle = '#000'; c.fillRect(0, 0, W, H);
@@ -581,6 +651,8 @@ function render(st) {
   else if (r.mode === 'obstacle') drawCourse(c, st, r);
   else if (r.mode === 'safe') drawSafe(c, st, r);
   else if (r.mode === 'arena') drawArena(c, st, r);
+  else if (r.mode === 'glass') drawGlass(c, st, r);
+  else if (r.mode === 'jump') drawJump(c, st, r, 0);
   const drawList = arr => {
     for (const b of arr) drawBean(c, { ...b, alpha: b.q ? 0.55 : b.pit ? Math.max(0, (me.pitUntil - performance.now()) / 800) : 1, scale: b.pit ? Math.max(0.2, (me.pitUntil - performance.now()) / 800) : (b.layer === 0 && r.mode === 'tiles' ? 0.88 : 1) });
     for (const b of arr) drawName(c, b.x, b.y, b.z, b.name, !!b.me, b.q ? ' ✓' : '', b.bomb);
@@ -592,6 +664,10 @@ function render(st) {
     drawList(list.filter(b => b.layer === 0));
     drawTiles(c, 1, st, !!(me.flag & 8) && S.me.inRound);
     drawList(list.filter(b => b.layer === 1));
+  } else if (r.mode === 'jump') {
+    drawList(list.filter(b => b.z <= 12));
+    drawJump(c, st, r, 1);
+    drawList(list.filter(b => b.z > 12));
   } else drawList(list);
   // particles
   const dt = 1 / 60;
@@ -621,7 +697,7 @@ function hud(st, info) {
   $('ryMode').innerHTML = `<span>${M.icon}</span> ${esc(M.name)} <small>Round ${S.roundNo}/${S.plan.length}</small>`;
   $('ryTimer').textContent = S.phase === 'play' ? fmt(r.endAt - st) : S.phase === 'results' ? `Next in ${Math.max(0, Math.ceil((S.deadline - st) / 1000))}` : '';
   $('ryTimer').classList.toggle('low', S.phase === 'play' && r.endAt - st < 10000);
-  $('ryCount').innerHTML = M.kind === 'race' ? `✅ <b>${r.qualified}</b>/${r.keep} qualified` : M.kind === 'final' ? `👥 <b>${r.left}</b> left` : `👥 <b>${r.left}</b> left · ${r.keep} go through`;
+  $('ryCount').innerHTML = S.points ? (M.kind === 'race' ? `✅ <b>${r.qualified}</b> finished` : `👥 <b>${r.left}</b> left`) + (S.me && S.me.points != null ? ` · ⭐ ${S.me.points}` : '') : M.kind === 'race' ? `✅ <b>${r.qualified}</b>/${r.keep} qualified` : M.kind === 'final' ? `👥 <b>${r.left}</b> left` : `👥 <b>${r.left}</b> left · ${r.keep} go through`;
   // banner per mode
   let ban = '', cls = '';
   if (S.phase === 'play') {
@@ -641,6 +717,8 @@ function hud(st, info) {
     } else if (r.mode === 'tiles') ban = (me.flag & 8) ? '⚠️ Bottom floor! One more fall and you\'re out' : 'Keep moving!';
     else if (r.mode === 'arena') { const rad = RS.arenaRadius(st - r.t0); ban = rad < 620 ? '🔥 The arena is shrinking!' : '👑 Last one standing wins'; cls = rad < 620 ? 'warn' : ''; }
     else if (r.mode === 'obstacle' && st - r.t0 < 6000) ban = 'Jump the red bars · avoid the pits';
+    else if (r.mode === 'glass' && st - r.t0 < 7000) ban = 'Jump across · wrong panel = back to the start';
+    else if (r.mode === 'jump') { const t = st - r.t0, two = t > RS.JUMP.second - 3000; ban = t < 6000 ? 'Jump the spinning bar!' : two && t < RS.JUMP.second + 3000 ? '⚠️ A second bar is joining!' : ''; cls = two && t < RS.JUMP.second + 3000 ? 'warn' : ''; }
   }
   const b = $('ryBanner');
   b.innerHTML = ban; b.className = 'ry-banner ' + cls; b.classList.toggle('hidden', !ban);
@@ -664,7 +742,7 @@ function hud(st, info) {
 
 function introHTML(v) {
   const r = v.round, M = MODES[r.mode];
-  const goal = M.kind === 'race' ? `The first <b>${r.keep}</b> of ${r.startCount} to finish go through` : M.kind === 'final' ? `<b>${r.startCount}</b> finalists · last one standing wins` : `<b>${r.keep}</b> of ${r.startCount} go through`;
+  const goal = v.points ? (M.kind === 'final' ? 'Last round · the survivors score the most points' : 'Everyone plays · points for your placing') : M.kind === 'race' ? `The first <b>${r.keep}</b> of ${r.startCount} to finish go through` : M.kind === 'final' ? `<b>${r.startCount}</b> finalists · last one standing wins` : `<b>${r.keep}</b> of ${r.startCount} go through`;
   const watching = !v.me || !v.me.inRound;
   return `<div class="ry-card ry-intro">
     <small>Round ${v.roundNo} of ${v.plan.length}${M.kind === 'final' ? ' · THE FINAL' : ''}</small>
@@ -675,15 +753,23 @@ function introHTML(v) {
     <small class="muted">Starts in <b>${Math.max(0, Math.ceil((v.deadline - Party.now()) / 1000))}</b>s</small></div>`;
 }
 function chip(tag) { const p = playerOf(tag); return p ? `<span class="ry-chip">${avatar(p)}${esc(p.name)}</span>` : ''; }
+function scoreTable(v, table) {
+  const rows = table.slice().sort((a, b) => a.place - b.place).slice(0, 12);
+  const tot = id => { const p = playerOf(id); return p && p.points != null ? p.points : 0; };
+  return `<table class="ry-score"><thead><tr><th>#</th><th>Player</th><th>Round</th><th>Total</th></tr></thead><tbody>
+    ${rows.map(x => `<tr class="${v.me && x.id === v.me.id ? 'me' : ''}"><td>${x.place}</td><td>${chip(x.id)}</td><td class="plus">+${x.pts}</td><td><b>${tot(x.id)}</b></td></tr>`).join('')}</tbody></table>
+    ${table.length > 12 ? `<p class="muted small">…and ${table.length - 12} more</p>` : ''}`;
+}
 function resultsHTML(v) {
   const r = v.round, res = r.result, mine = v.me && v.me.id;
   const through = res.q.includes(mine), out = res.out.includes(mine);
   const next = v.plan[v.roundNo], NM = next && MODES[next];
+  const myRow = res.table && res.table.find(x => x.id === mine);
   return `<div class="ry-card ry-results">
     <small>Round ${v.roundNo} · ${esc(MODES[r.mode].name)}</small>
-    <h1 class="${through ? 'yes' : out ? 'no' : ''}">${through ? '✅ You\'re through!' : out ? '❌ Eliminated' : 'Round over'}</h1>
-    <h3>Through (${res.q.length})</h3><div class="ry-chips">${res.q.map(chip).join('')}</div>
-    ${res.out.length ? `<h3>Out this round (${res.out.length})</h3><div class="ry-chips out">${res.out.map(chip).join('')}</div>` : '<p class="muted">Nobody was knocked out this round.</p>'}
+    <h1 class="${v.points ? '' : through ? 'yes' : out ? 'no' : ''}">${v.points ? (myRow ? `You placed ${ord(myRow.place)} · +${myRow.pts}` : 'Round over') : through ? '✅ You\'re through!' : out ? '❌ Eliminated' : 'Round over'}</h1>
+    ${v.points && res.table ? scoreTable(v, res.table) : `<h3>Through (${res.q.length})</h3><div class="ry-chips">${res.q.map(chip).join('')}</div>
+    ${res.out.length ? `<h3>Out this round (${res.out.length})</h3><div class="ry-chips out">${res.out.map(chip).join('')}</div>` : '<p class="muted">Nobody was knocked out this round.</p>'}`}
     ${NM ? `<div class="ry-next">Next: <b>${NM.icon} ${esc(NM.name)}</b>${NM.kind === 'final' ? ' · the final!' : ''}</div>` : ''}</div>`;
 }
 
@@ -743,18 +829,24 @@ function lookHTML(v) {
     <div class="ry-hats">${RS.HATS.map(h => `<button class="ry-hat ${mine.hat === h ? 'on' : ''}" data-hat="${h}" type="button" title="${h}"><canvas width="56" height="56" data-hatprev="${h}"></canvas></button>`).join('')}</div></div></div>`;
 }
 function planHTML(v) {
-  const pre = v.settings.order === 'shuffle' ? v.playlists[v.settings.length].map(() => null) : v.playlists[v.settings.length];
-  const plan = [...pre, 'arena'];
-  return plan.map((m, i) => {
-    const M = m && MODES[m];
-    return `<div class="ry-plan-card ${m === 'arena' ? 'final' : ''}"><small>Round ${i + 1}</small><span>${M ? M.icon : '🎲'}</span><b>${M ? esc(M.name) : 'Surprise'}</b></div>`;
-  }).join('');
+  const sel = v.settings.modes, shuf = v.settings.order === 'shuffle';
+  const card = (m, on, label) => {
+    const M = MODES[m];
+    return `<button type="button" class="ry-plan-card ${m === 'arena' ? 'final' : ''} ${on ? 'on' : 'off'} ${v.isHost && m !== 'arena' ? 'can' : ''}" ${v.isHost && m !== 'arena' ? `data-toggle="${m}"` : ''} title="${esc(M.rules.join(' ').replace('{keep}', 'top'))}">
+      <small>${label}</small><span>${M.icon}</span><b>${esc(M.name)}</b>${m !== 'arena' ? `<i class="ry-tick">${on ? '✓' : '+'}</i>` : ''}</button>`;
+  };
+  const all = RS.PRE.map(m => card(m, sel.includes(m), sel.includes(m) ? (shuf ? 'Round ?' : `Round ${sel.indexOf(m) + 1}`) : 'Off'));
+  all.push(card('arena', true, `Round ${sel.length + 1} · Final`));
+  return all.join('');
 }
 function settingsHTML(v) {
   const s = v.settings, dis = v.isHost ? '' : 'disabled';
-  const L = { quick: 'Quick · 3 rounds', standard: 'Standard · 5', full: 'Full · 6' };
-  return `<h3>Tournament</h3><div class="seg rc-seg">${Object.keys(L).map(k => `<button type="button" data-set="length" data-val="${k}" class="${s.length === k ? 'on' : ''}" ${dis}>${L[k]}</button>`).join('')}</div>
-    <h3>Round order</h3><div class="seg rc-seg">${[['classic', 'Classic'], ['shuffle', 'Shuffle']].map(([k, n]) => `<button type="button" data-set="order" data-val="${k}" class="${s.order === k ? 'on' : ''}" ${dis}>${n}</button>`).join('')}</div>
+  const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+  const L = { quick: 'Quick', standard: 'Standard', full: 'Everything' };
+  return `<h3>Win by</h3><div class="seg rc-seg">${[['elim', '💀 Elimination'], ['points', '⭐ Highest score']].map(([k, n]) => `<button type="button" data-set="win" data-val="${k}" class="${s.win === k ? 'on' : ''}" ${dis}>${n}</button>`).join('')}</div>
+    <p class="muted small ry-note">${s.win === 'points' ? 'Everyone plays every round. Placings earn points (12, 10, 8, 7…) and the most points at the end wins.' : 'Each round sends players home. The last one standing in the Battle Arena wins.'}</p>
+    <h3>Rounds <small class="muted">${s.modes.length + 1} in total</small></h3><div class="seg rc-seg">${Object.keys(L).map(k => `<button type="button" data-set="length" data-val="${k}" class="${same(s.modes, v.playlists[k]) ? 'on' : ''}" ${dis}>${L[k]}</button>`).join('')}</div>
+    <h3>Round order</h3><div class="seg rc-seg">${[['classic', 'As listed'], ['shuffle', 'Shuffle']].map(([k, n]) => `<button type="button" data-set="order" data-val="${k}" class="${s.order === k ? 'on' : ''}" ${dis}>${n}</button>`).join('')}</div>
     ${v.isHost ? '' : '<p class="muted small">The host picks these.</p>'}`;
 }
 function chipsHTML(v) {
@@ -766,6 +858,7 @@ function lobbyHTML(v) {
       <h2>👑 Party Royale</h2>
       <p class="muted">A knockout tournament of mini-games for up to 30 players. Every round sends some players home, until the last few battle on a shrinking platform for the crown.</p>
       <div class="ry-plan" id="ryPlan">${planHTML(v)}</div>
+      <p class="muted small">${v.isHost ? 'Tap a mini-game to add it or take it out. The Battle Arena is always the final.' : 'The host picks the mini-games.'}</p>
       <h3>How to play</h3>
       <ul class="rc-how">
         <li><b>Move</b>: WASD or the arrow keys. On a phone, drag anywhere on the left side of the screen.</li>
@@ -780,13 +873,15 @@ function lobbyHTML(v) {
       <div class="qz-chips" id="ryPlayers">${chipsHTML(v)}</div>
       <h3>Your bean</h3><div id="ryLookBox">${lookHTML(v)}</div>
       <div id="rySet">${settingsHTML(v)}</div>
-      ${v.isHost ? `<button class="btn primary wide shine" id="startBtn" ${v.players.filter(p => p.connected).length < 2 ? 'disabled' : ''}>👑 Start the tournament</button>` : '<p class="muted">Waiting for the host to start…</p>'}
+      ${v.isHost ? `<button class="btn primary wide shine" id="startBtn" ${v.players.filter(p => p.connected).length < 2 ? 'disabled' : ''}>👑 Start the tournament</button>
+        <p class="muted small ry-need ${v.players.filter(p => p.connected).length < 2 ? '' : 'hidden'}">You need at least 2 players to start. Send friends the invite link above.</p>` : '<p class="muted">Waiting for the host to start…</p>'}
     </div>
   </div>`;
 }
 function bindLobby() {
   const st = $('stage');
   st.querySelectorAll('[data-set]').forEach(b => b.onclick = () => Party.emit('ry:settings', { [b.dataset.set]: b.dataset.val }));
+  st.querySelectorAll('[data-toggle]').forEach(b => b.onclick = () => Party.emit('ry:settings', { toggle: b.dataset.toggle }));
   st.querySelectorAll('[data-color]').forEach(b => b.onclick = () => Party.emit('ry:look', { color: b.dataset.color }));
   st.querySelectorAll('[data-hat]').forEach(b => b.onclick = () => Party.emit('ry:look', { hat: b.dataset.hat }));
   if ($('startBtn')) $('startBtn').onclick = () => Party.emit('host:start');
@@ -817,16 +912,16 @@ function finalHTML(v) {
   const r = v.result, st = r.standings, badges = v.badges || {}, mine = v.me && st.find(s => s.id === v.me.id), b = mine && badges[mine.id];
   const won = mine && r.winners.includes(mine.id);
   const outIn = x => (x.outMode === 'arena' ? 'the final' : x.outRound ? `round ${x.outRound}` : 'the tournament');
-  const survived = x => (x.place === 1 ? '👑 Champion' : `Out in ${outIn(x)}${x.outMode && MODES[x.outMode] ? ` · ${MODES[x.outMode].icon} ${esc(MODES[x.outMode].name)}` : ''}`);
-  const champ = r.winners.length ? `<div class="qz-champ"><div class="crown">👑</div><small>Party Royale champion${r.winners.length > 1 ? 's' : ''}</small><h2>${esc(st.filter(s => s.place === 1).map(s => s.name).join(' & '))}</h2><span>Last one standing after ${r.played} rounds</span></div>` : '<div class="qz-champ none"><h2>No winner this time</h2></div>';
+  const survived = x => (r.points ? `${x.place === 1 ? '👑 ' : ''}⭐ ${x.score} pts` : x.place === 1 ? '👑 Champion' : `Out in ${outIn(x)}${x.outMode && MODES[x.outMode] ? ` · ${MODES[x.outMode].icon} ${esc(MODES[x.outMode].name)}` : ''}`);
+  const champ = r.winners.length ? `<div class="qz-champ"><div class="crown">👑</div><small>Party Royale champion${r.winners.length > 1 ? 's' : ''}</small><h2>${esc(st.filter(s => s.place === 1).map(s => s.name).join(' & '))}</h2><span>${r.points ? `Most points after ${r.played} rounds` : `Last one standing after ${r.played} rounds`}</span></div>` : '<div class="qz-champ none"><h2>No winner this time</h2></div>';
   return `<div class="qz-final">
     ${champ}
-    ${Party.podiumHTML(st.slice(0, 3), x => (x.place === 1 ? 'Champion' : `Out in ${outIn(x)}`))}
+    ${Party.podiumHTML(st.slice(0, 3), x => (r.points ? `${x.score} pts` : x.place === 1 ? 'Champion' : `Out in ${outIn(x)}`))}
     ${mine ? `<div class="qz-mine big ${won ? 'won' : ''}">${won ? '<div class="qz-youwon">👑 You won Party Royale!</div>' : `You finished <b>${ord(mine.place)}</b> of ${st.length}`}
       <div class="qz-mine-sub">${survived(mine)}${b ? ' · ' + titleChip(b) : ''}</div>
       ${b && b.promoted ? `<div class="qz-promo">⬆ New title unlocked: <b>${esc(b.promoted)}</b></div>` : ''}</div>` : ''}
     <div class="rc-again">${v.isHost ? '<button class="btn primary shine" id="startBtn">👑 Play again</button>' : '<p class="muted">Waiting for the host to start a new tournament…</p>'}</div>
-    ${v.isHost ? `<div class="glass rc-host-set" id="rySet">${settingsHTML(v)}</div>` : ''}
+    ${v.isHost ? `<div class="glass rc-host-set"><h3>Next tournament</h3><div class="ry-plan" id="ryPlan">${planHTML(v)}</div><div id="rySet">${settingsHTML(v)}</div></div>` : ''}
     <div class="glass qz-results"><h3>Standings</h3><table class="qz-table"><thead><tr><th>#</th><th>Player</th><th>Result</th></tr></thead><tbody>
       ${st.map(x => `<tr class="${v.me && x.id === v.me.id ? 'me' : ''}"><td>${x.place <= 3 ? MEDAL[x.place - 1] : x.place}</td><td>${avatar(x)} <b>${esc(x.name)}</b> ${titleChip(badges[x.id])}</td><td>${survived(x)}</td></tr>`).join('')}
       </tbody></table>
@@ -836,6 +931,7 @@ function finalHTML(v) {
 function bindFinal() {
   if ($('startBtn')) $('startBtn').onclick = () => Party.emit('host:start');
   document.querySelectorAll('#rySet [data-set]').forEach(b => b.onclick = () => Party.emit('ry:settings', { [b.dataset.set]: b.dataset.val }));
+  document.querySelectorAll('#ryPlan [data-toggle]').forEach(b => b.onclick = () => Party.emit('ry:settings', { toggle: b.dataset.toggle }));
 }
 
 function onState(v, prev) {
@@ -847,6 +943,7 @@ function onState(v, prev) {
       $('ryPlayers').innerHTML = chipsHTML(v); $('ryN').textContent = v.players.length; $('ryPlan').innerHTML = planHTML(v);
       $('rySet').innerHTML = settingsHTML(v); $('ryLookBox').innerHTML = lookHTML(v);
       if ($('startBtn')) $('startBtn').disabled = v.players.filter(p => p.connected).length < 2;
+      const need = document.querySelector('.ry-need'); if (need) need.classList.toggle('hidden', v.players.filter(p => p.connected).length >= 2);
       bindLobby();
     }
     return;
@@ -858,7 +955,7 @@ function onState(v, prev) {
       if (announced !== v.result.id) {
         announced = v.result.id;
         const w = v.result.standings.filter(s => s.place === 1);
-        Party.announce({ small: 'Party Royale', title: 'The last one standing is', name: w.map(s => s.name).join(' & '), sub: 'Champion 👑', mine: v.me && v.result.winners.includes(v.me.id) });
+        Party.announce({ small: 'Party Royale', title: v.result.points ? 'The top scorer is' : 'The last one standing is', name: w.map(s => s.name).join(' & '), sub: 'Champion 👑', mine: v.me && v.result.winners.includes(v.me.id) });
       }
     } else { $('stage').innerHTML = finalHTML(v); bindFinal(); }
     return;
@@ -930,6 +1027,8 @@ Party.boot({
         if (f.k === 'boom') { burst(f.x, f.y, '#ff9f1c', 30, 380, 7, 0.9); burst(f.x, f.y, '#3d405b', 16, 200, 9, 1.1); sfx.boom(); shake = 12; }
         else if (f.k === 'out') { const p = playerOf(f.id); burst(f.x, f.y, p ? p.color : '#fff', 16, 200, 5, 0.8); textPop(f.x, f.y - 40, '💨'); }
         else if (f.k === 'pass') { burst(f.x, f.y, '#ffd23f', 10, 160, 4, 0.5); Party.tone(700, 0.06, 'square', 0.04); }
+        else if (f.k === 'glass') { burst(f.x, f.y, 'rgba(190,230,255,.9)', 26, 300, 5, 0.9); Party.tone(1400, 0.12, 'triangle', 0.06); Party.tone(900, 0.2, 'sawtooth', 0.03); if (S && S.me && f.id === S.me.id) shake = 10; }
+        else if (f.k === 'fall') { burst(f.x, f.y, '#8e9cff', 12, 160, 4, 0.6); textPop(f.x, f.y - 40, '💫'); if (S && S.me && f.id === S.me.id) { shake = 8; sfx.out(); } }
         else if (f.k === 'drop') { burst(f.x, f.y, '#c9b8f0', 12, 150, 4, 0.6); if (S && S.me && f.id === S.me.id) { shake = 8; sfx.hit(); } }
       }
     },

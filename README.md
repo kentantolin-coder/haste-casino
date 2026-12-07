@@ -69,12 +69,18 @@ Play chips only. There is no real money anywhere in the app.
   - 🚦 **Red Light, Green Light**: run while the stone owl looks away, freeze when its eyes glow red. The first few across the line go through.
   - 💣 **Bomb Tag**: touch someone to pass your bomb. Whoever holds one when the fuse runs out is out.
   - ⬢ **Falling Tiles**: two floors of hexagons that drop a moment after you step on them. Fall through both and you're out.
+  - 🌉 **Glass Bridge**: jump across two rows of glass panels. One panel in each row is fragile: step on it and you fall back to the start. Broken panels stay broken and safe ones glow green, so watch the others.
+  - 🌀 **Jump or Die**: a bar sweeps round a circular platform, faster and faster, and a second bar joins halfway. Jump it or you're out.
   - 🏁 **Obstacle Rush**: spinning bars (jump them), sliding walls, pushers, bumpers and pits (back to the last flag).
   - ⭐ **Safe Spot**: stand on a tile with the shown symbol before the others drop away. It gets faster each time.
   - 👑 **Battle Arena** (the final): knock rivals off a platform that keeps shrinking. Last one standing wins.
-- **The host picks** Quick (2 rounds plus the final), Standard (4 plus the final) or Full (all 5 plus the final), in classic or shuffled order.
-  Each round's quota is worked out from how many are left, e.g. 30 → 25 → 20 → 15 → 10 → a final of 6.
-  A round that couldn't send anyone home (only the final group is left) is skipped.
+- **The host picks the mini-games**: tap a round card in the lobby to add it or take it out (or use the Quick, Standard or
+  Everything presets), in the listed or a shuffled order. The Battle Arena is always the final.
+- **Win by** (the host's choice):
+  - 💀 **Elimination**: each round's quota is worked out from how many are left, e.g. 30 → 25 → 20 → 15 → 10 → a final of 6.
+    A round that couldn't send anyone home (only the final group is left) is skipped.
+  - ⭐ **Highest score**: nobody goes home. Everyone plays every round and earns points for their placing (12, 10, 8, 7, 6, 5, 4, 3, 2, then 1).
+    The most points after the final wins.
 - Each player picks a bean colour and hat in the lobby. Players who are out, or who join mid-game, watch and can switch who they follow.
 - Results go into the Hall of Fame (`/leaderboard#royale`), with titles from Stumbler to Last One Standing.
 

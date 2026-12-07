@@ -20,13 +20,18 @@
       rules: ['Tiles drop a moment after you step on them.', 'There are two floors. Fall through both and you are out.', 'Keep moving and jump over gaps.'] },
     obstacle: { name: 'Obstacle Rush', icon: '🏁', kind: 'race', time: 130000,
       rules: ['Race past spinning bars, sliding walls, bumpers and pits.', 'Jump over the bars. Fall in a pit and you go back to the last flag.', 'The first {keep} across the line go through.'] },
+    glass: { name: 'Glass Bridge', icon: '🌉', kind: 'race', time: 100000,
+      rules: ['Cross the chasm by jumping from panel to panel.', 'In every row, one of the two panels is fragile. Step on it and you fall back to the start.', 'Broken panels stay broken and safe panels glow green. The first {keep} across go through.'] },
+    jump: { name: 'Jump or Die', icon: '🌀', kind: 'survive', time: 80000,
+      rules: ['A bar sweeps around the platform, faster and faster.', 'Jump over it as it passes. Get hit and you are out.', 'A second bar joins later. Don\'t fall off the edge!'] },
     safe: { name: 'Safe Spot', icon: '⭐', kind: 'survive', time: 100000,
       rules: ['A symbol appears. Stand on a tile that shows it.', 'When the timer ends, every other tile drops away.', 'It gets faster and there are fewer safe tiles each time.'] },
     arena: { name: 'Battle Arena', icon: '👑', kind: 'final', time: 150000,
       rules: ['Dive into players to knock them back.', 'The platform keeps shrinking. Fall off and you are out.', 'The last one standing wins the crown.'] },
   };
-  const PRE = ['lights', 'bomb', 'tiles', 'obstacle', 'safe'];
-  const PLAYLISTS = { quick: ['lights', 'tiles'], standard: ['lights', 'bomb', 'tiles', 'obstacle'], full: PRE };
+  const PRE = ['lights', 'bomb', 'tiles', 'glass', 'jump', 'obstacle', 'safe'];
+  const PLAYLISTS = { quick: ['lights', 'tiles'], standard: ['lights', 'bomb', 'tiles', 'glass', 'jump'], full: PRE };
+  const POINTS = [12, 10, 8, 7, 6, 5, 4, 3, 2]; // then 1 for everyone else who took part
   const SYMBOLS = ['⭐', '🍎', '🌙', '⚡', '💎', '🍀'];
 
   function rng(seed) {
@@ -171,6 +176,31 @@
     return ev;
   }
 
+  // ----- Glass Bridge: rows of two panels over a chasm -----
+  const GLASS = { rows: 8, x0: 300, step: 180, pw: 130, lanes: [230, 470], ph: 190, startEnd: 262, finishX: 1740, finish: 1770, w: 2100, h: 700 };
+  // which panel (row, lane) is under a point, -1 for none; the start and finish platforms count as 'land'
+  function glassAt(x, y) {
+    if (x < GLASS.startEnd && y > 90 && y < 610) return 'land';
+    if (x > GLASS.finishX && y > 90 && y < 610) return 'land';
+    const row = Math.floor((x - GLASS.x0) / GLASS.step);
+    if (row < 0 || row >= GLASS.rows || x - GLASS.x0 - row * GLASS.step > GLASS.pw) return null;
+    const lane = GLASS.lanes.findIndex(ly => Math.abs(y - ly) < GLASS.ph / 2);
+    return lane < 0 ? null : [row, lane];
+  }
+
+  // ----- Jump or Die: a sweeping bar on a round platform -----
+  const JUMP = { cx: 500, cy: 500, r: 380, len: 372, hub: 46, second: 30000 };
+  function jumpAngle(t) {
+    const s = Math.max(0, t) / 1000, w0 = 1.0, a = 0.04, wmax = 3.3, tc = (wmax - w0) / a;
+    return s < tc ? w0 * s + a * s * s / 2 : w0 * tc + a * tc * tc / 2 + wmax * (s - tc);
+  }
+  // the bars sweeping at time t: [angle, deadly]
+  function jumpBars(t) {
+    const a = jumpAngle(t), out = [[a, true]];
+    if (t > JUMP.second - 3000) out.push([a + Math.PI, t > JUMP.second]);
+    return out;
+  }
+
   // ----- Bomb Tag arena -----
   const BOMB = { w: 1600, h: 1100, pillars: [{ x: 420, y: 330, r: 62 }, { x: 1180, y: 330, r: 62 }, { x: 420, y: 770, r: 62 }, { x: 1180, y: 770, r: 62 }, { x: 800, y: 550, r: 85 }] };
 
@@ -181,6 +211,8 @@
     if (mode === 'tiles') return { w: 1400, h: 1400, open: true };
     if (mode === 'obstacle') { const c = course(seed); return { w: c.w, h: c.h, finish: c.finish, course: c }; }
     if (mode === 'safe') return { w: CELL * GRID, h: CELL * GRID };
+    if (mode === 'glass') return { w: GLASS.w, h: GLASS.h, finish: GLASS.finish };
+    if (mode === 'jump') return { w: 1000, h: 1000, open: true };
     if (mode === 'arena') return { w: 1400, h: 1400, open: true };
     return { w: 1000, h: 1000 };
   }
@@ -195,6 +227,10 @@
       const pool = hexes.map((h, i) => i).filter(i => hexes[i].ring >= 1 && hexes[i].ring <= 5);
       for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
       for (let i = 0; i < n; i++) { const h = hexes[pool[i % pool.length]]; out.push({ x: h.x, y: h.y }); }
+    } else if (mode === 'glass') {
+      for (let i = 0; i < n; i++) out.push({ x: 50 + (i % 4) * 55, y: 130 + (Math.floor(i / 4) + 0.5) * (440 / Math.ceil(n / 4)) });
+    } else if (mode === 'jump') {
+      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; out.push({ x: JUMP.cx + Math.cos(a) * 240, y: JUMP.cy + Math.sin(a) * 240 }); }
     } else if (mode === 'safe') {
       for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; out.push({ x: 425 + Math.cos(a) * 300, y: 425 + Math.sin(a) * 300 }); }
     } else if (mode === 'bomb') {
@@ -205,6 +241,6 @@
     return out;
   }
 
-  return { R, SPEED, DASH, DASH_CD, JUMP_V, GRAV, COLORS, HATS, MODES, PRE, PLAYLISTS, SYMBOLS, rng, lightSchedule, lightAt,
+  return { POINTS, GLASS, glassAt, JUMP, jumpAngle, jumpBars, R, SPEED, DASH, DASH_CD, JUMP_V, GRAV, COLORS, HATS, MODES, PRE, PLAYLISTS, SYMBOLS, rng, lightSchedule, lightAt,
     HEX, hexes, hexAt, CELL, GRID, cellAt, ACX, ACY, arenaRadius, course, courseCollide, sweeperAngle, wallGap, pusherY, layout, spawns, COURSE_H, SECTION_W };
 });

@@ -33,7 +33,7 @@ const ids = (g, f = () => true) => Object.values(g.players).filter(f);
 {
   const h = game(30, { length: 'full' });
   assert.strictEqual(h.g.start(), null);
-  assert.deepStrictEqual(h.g.plan, ['lights', 'bomb', 'tiles', 'obstacle', 'safe', 'arena']);
+  assert.deepStrictEqual(h.g.plan, ['lights', 'bomb', 'tiles', 'glass', 'jump', 'obstacle', 'safe', 'arena']);
   const sizes = [];
   for (let guard = 0; guard < 20000 && h.g.phase !== 'final'; guard++) {
     if (h.g.phase === 'intro' && !sizes.some(x => x[3] === h.g.roundNo)) sizes.push([h.g.round.mode, h.g.round.startCount, h.g.round.keep, h.g.roundNo]);
@@ -44,7 +44,7 @@ const ids = (g, f = () => true) => Object.values(g.players).filter(f);
   assert.strictEqual(h.g.phase, 'final');
   // nobody ran, so only 2 got through round 1 and the rounds in between are skipped
   assert.deepStrictEqual(sizes.map(s => s[0]), ['lights', 'arena']);
-  assert.strictEqual(sizes[0][2], 25);
+  assert.strictEqual(sizes[0][2], 26); // 7 rounds before the final: 30 → 26 → …
   const r = h.g.result;
   assert.strictEqual(r.standings.length, 30);
   assert.ok(r.winners.length >= 1);
@@ -59,6 +59,7 @@ const ids = (g, f = () => true) => Object.values(g.players).filter(f);
   h.g.start();
   const keeps = [];
   let alive = 30;
+  h.g.plan = ['lights', 'bomb', 'tiles', 'obstacle', 'safe', 'arena'];
   for (let n = 1; n <= 6; n++) {
     ids(h.g).forEach((p, i) => { p.alive = i < alive; });
     h.g.beginRound(n);
@@ -105,7 +106,7 @@ const ids = (g, f = () => true) => Object.values(g.players).filter(f);
   h.adv(RESULTS_MS);
   // two players left: rounds that cannot knock anyone out are skipped, straight to the final
   assert.strictEqual(g.round.mode, 'arena');
-  assert.strictEqual(g.roundNo, 6);
+  assert.strictEqual(g.roundNo, g.plan.length);
   assert.ok(g.feed.some(f => /skipped/.test(f.text)));
   console.log('royale skip to final ok');
 }
@@ -169,4 +170,108 @@ const ids = (g, f = () => true) => Object.values(g.players).filter(f);
   g.move(a.id, [x0 + 2000, a.y, 0, 0]);
   assert.ok(a.x - x0 < 200, 'teleport refused');
   console.log('royale anti-teleport ok');
+}
+
+// host picks rounds
+{
+  const g = new RoyaleGame('r2', 'p0', {});
+  assert.deepStrictEqual(g.settings.modes, ['lights', 'bomb', 'tiles', 'glass', 'jump']);
+  g.setSettings({ toggle: 'bomb' }); g.setSettings({ toggle: 'safe' }); g.setSettings({ toggle: 'nope' });
+  assert.deepStrictEqual(g.settings.modes, ['lights', 'tiles', 'glass', 'jump', 'safe']);
+  g.setSettings({ length: 'quick' });
+  assert.deepStrictEqual(g.settings.modes, ['lights', 'tiles']);
+  g.setSettings({ modes: ['safe', 'glass', 'arena'] });
+  assert.deepStrictEqual(g.settings.modes, ['glass', 'safe']);
+  g.join('p0', 'A'); g.join('p1', 'B');
+  g.setSettings({ modes: [] }); g.start();
+  assert.deepStrictEqual(g.plan, ['arena']);
+  console.log('royale round picking ok');
+}
+
+// glass bridge: the fragile panel breaks and sends you back to the start; the safe one holds and is shown to everyone
+{
+  const h = game(4, {});
+  h.g.start();
+  const g = h.g;
+  g.plan = ['glass', 'arena']; g.beginRound(1); toPlay(h);
+  const [a, b] = g.active(), G = g.round.glass, L = RS.GLASS;
+  const x0 = L.x0 + 60, safeY = L.lanes[G.safe[0]], badY = L.lanes[1 - G.safe[0]];
+  a.posAt -= 1e6; g.move(a.id, [x0, safeY, 0, 0]);
+  b.posAt -= 1e6; g.move(b.id, [x0, badY, 0, 0]);
+  const spawnB = b.spawnN;
+  h.adv(100);
+  assert.ok(!a.out && !b.out, 'nobody is knocked out by a fall');
+  assert.ok(b.x < L.startEnd && b.spawnN === spawnB + 1, 'back to the start deck');
+  assert.deepStrictEqual(G.proven, [G.safe[0]]);
+  assert.deepStrictEqual(G.broken, [1 - G.safe[0]]);
+  assert.deepStrictEqual(Object.keys(g.viewFor(a.id).round.glass), ['broken', 'proven'], 'the answers are never sent');
+  const fx = g.fx.find(f => f.k === 'glass');
+  assert.ok(!fx || fx.id !== b.id, 'effects never carry private ids');
+  // stale positions from before the respawn are ignored, a report near the new spot is taken
+  const bx = b.x, by = b.y;
+  b.posAt -= 1e6; g.move(b.id, [x0, badY, 0, 0]);
+  assert.ok(b.x === bx && b.y === by, 'stale report ignored');
+  g.move(b.id, [bx + 5, by, 0, 0]);
+  assert.ok(b.x === bx + 5 && !b.waitTp);
+  // landing in the gap between rows is a fall too
+  const c = g.active().find(p => p !== a && p !== b), sc = c.spawnN;
+  c.posAt -= 1e6; g.move(c.id, [L.x0 + L.pw + 30, safeY, 0, 0]);
+  h.adv(100);
+  assert.ok(!c.out && c.spawnN === sc + 1 && c.x < L.startEnd);
+  // crossing the finish qualifies; at the end the ones still on the bridge go out
+  a.posAt -= 1e6; g.move(a.id, [L.finish + 20, 350, 0, 0]);
+  h.adv(100);
+  assert.ok(a.q);
+  console.log('royale glass ok');
+}
+
+// jump or die: the bar knocks out anyone standing in its path, jumpers survive
+{
+  const h = game(3, {});
+  h.g.start();
+  const g = h.g, J = RS.JUMP;
+  g.plan = ['jump', 'arena']; g.beginRound(1); toPlay(h);
+  const [a, b, c] = g.active();
+  // put a and b on the bar's path a little ahead of it, b jumping; c safely behind
+  const ahead = RS.jumpAngle(150) + 0.02, behind = ahead + Math.PI * 0.8;
+  for (const [p, ang, z] of [[a, ahead, 0], [b, ahead, 30], [c, behind, 0]]) { p.posAt -= 1e6; g.move(p.id, [J.cx + Math.cos(ang) * 200, J.cy + Math.sin(ang) * 200, z, 0]); }
+  h.adv(100); // prevT = 100
+  for (const p of [a, b, c]) g.move(p.id, [p.x, p.y, p.z, 0]);
+  h.adv(200);
+  assert.ok(a.out, 'swept');
+  assert.ok(!b.out, 'jumped');
+  assert.ok(!c.out, 'not reached yet');
+  console.log('royale jump ok');
+}
+
+// score mode: everyone plays every round, points decide
+{
+  const h = game(4, { win: 'points' });
+  h.g.setSettings({ modes: ['lights', 'tiles'] });
+  assert.strictEqual(h.g.start(), null);
+  const g = h.g;
+  assert.strictEqual(g.round.keep, 4);
+  toPlay(h);
+  const [a, b, c, d] = ids(g);
+  // a then b finish, c and d do not
+  a.posAt -= 1e6; g.move(a.id, [g.round.lay.finish + 5, a.y, 0, 0]); h.adv(100);
+  b.posAt -= 1e6; g.move(b.id, [g.round.lay.finish + 5, b.y, 0, 0]); h.adv(100);
+  c.posAt -= 1e6; g.move(c.id, [c.x + 300, c.y, 0, 0]);
+  h.now(); for (let i = 0; i < 900 && g.phase === 'play'; i++) { for (const p of g.active()) g.move(p.id, [p.x, p.y, 0, 0]); h.adv(100); }
+  assert.strictEqual(g.phase, 'results');
+  assert.deepStrictEqual([a, b, c, d].map(p => p.points), [12, 10, 8, 7]);
+  // everyone plays round 2, even though c and d did not finish
+  h.adv(RESULTS_MS);
+  assert.strictEqual(g.round.mode, 'tiles');
+  assert.strictEqual(g.round.startCount, 4);
+  assert.strictEqual(g.round.keep, 1);
+  // play out tiles and the final with everyone standing still: the engine still ends with a winner by points
+  for (let i = 0; i < 6000 && g.phase !== 'final'; i++) { for (const p of g.active()) g.move(p.id, [p.x, p.y, 0, 0]); h.adv(100); }
+  assert.strictEqual(g.phase, 'final');
+  const r = g.result;
+  assert.ok(r.points);
+  assert.strictEqual(r.standings.length, 4);
+  for (let i = 1; i < 4; i++) assert.ok(r.standings[i - 1].score >= r.standings[i].score);
+  assert.deepStrictEqual(r.winners, r.standings.filter(s => s.place === 1).map(s => s.id));
+  console.log('royale score mode ok', r.standings.map(s => s.score).join(','));
 }

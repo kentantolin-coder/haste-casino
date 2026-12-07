@@ -1334,6 +1334,21 @@ form.qz-answers.typed .btn { padding: 0 24px; font-size: 17px; }
 .ry-plan-card small { color: var(--muted); font-size: 11px; letter-spacing: 1px; text-transform: uppercase; }
 .ry-plan-card span { font-size: 30px; } .ry-plan-card b { font-size: 13px; line-height: 1.2; }
 .ry-plan-card.final { border-color: var(--bolt); background: #e9b44c1a; box-shadow: 0 0 20px #e9b44c33; }
+button.ry-plan-card { font: inherit; color: inherit; position: relative; transition: transform .12s, opacity .15s, border-color .15s; }
+.ry-plan-card.can { cursor: pointer; }
+.ry-plan-card.can:hover { transform: translateY(-2px); border-color: var(--bolt); }
+.ry-plan-card.on:not(.final) { border-color: #2ec4b6; background: #2ec4b61a; }
+.ry-plan-card.off { opacity: .45; filter: grayscale(.7); border-style: dashed; }
+.ry-plan-card.off.can:hover { opacity: .8; }
+.ry-tick { position: absolute; top: 6px; right: 8px; font-style: normal; font-weight: 900; font-size: 13px; width: 20px; height: 20px; line-height: 20px; border-radius: 50%; background: #2ec4b6; color: #04211e; }
+.ry-plan-card.off .ry-tick { background: #ffffff22; color: var(--muted); }
+.ry-note { margin: 6px 0 10px; }
+.ry-need { margin-top: 8px; text-align: center; }
+.ry-score { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 14px; }
+.ry-score th { text-align: left; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 1px; padding: 4px 6px; }
+.ry-score td { padding: 4px 6px; border-top: 1px solid #ffffff10; }
+.ry-score tr.me td { background: #e9b44c22; }
+.ry-score td.plus { color: #5affaa; font-weight: 800; }
 .ry-look { display: flex; gap: 12px; align-items: center; }
 .ry-look > canvas { width: 120px; height: 120px; border-radius: 18px; background: radial-gradient(circle at 50% 70%, #3a2c1c, #140e09); flex: none; }
 .ry-colors { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
