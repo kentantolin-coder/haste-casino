@@ -1,0 +1,210 @@
+// Party Royale: the rules and geometry shared by the server and the browser, so both agree on where the
+// tiles, spinning bars and lights are at any moment. Times are in ms from the start of a round.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.RS = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  const R = 17;            // bean radius
+  const SPEED = 250;       // units per second
+  const DASH = 560, DASH_CD = 1100;
+  const JUMP_V = 340, GRAV = 1250; // about half a second in the air, 46 units high
+  const COLORS = ['#ff5a5a', '#ff9f1c', '#ffd23f', '#7bd35a', '#2ec4b6', '#3a86ff', '#8e6cff', '#ff6fb5', '#f4f1de', '#6b4f3a', '#3d405b', '#00b4d8'];
+  const HATS = ['none', 'cap', 'beanie', 'propeller', 'horns', 'bunny', 'chef', 'flower', 'halo', 'tophat'];
+
+  const MODES = {
+    lights: { name: 'Red Light, Green Light', icon: '🚦', kind: 'race', time: 80000,
+      rules: ['Run while the stone owl looks away.', 'When its eyes glow red, freeze. Move and you are out.', 'The first {keep} across the line go through.'] },
+    bomb: { name: 'Bomb Tag', icon: '💣', kind: 'survive', time: 150000,
+      rules: ['Some players start holding a bomb.', 'Touch someone to pass it on. Dive to catch runners.', 'When the fuse runs out, whoever holds a bomb is out.'] },
+    tiles: { name: 'Falling Tiles', icon: '⬢', kind: 'survive', time: 110000,
+      rules: ['Tiles drop a moment after you step on them.', 'There are two floors. Fall through both and you are out.', 'Keep moving and jump over gaps.'] },
+    obstacle: { name: 'Obstacle Rush', icon: '🏁', kind: 'race', time: 130000,
+      rules: ['Race past spinning bars, sliding walls, bumpers and pits.', 'Jump over the bars. Fall in a pit and you go back to the last flag.', 'The first {keep} across the line go through.'] },
+    safe: { name: 'Safe Spot', icon: '⭐', kind: 'survive', time: 100000,
+      rules: ['A symbol appears. Stand on a tile that shows it.', 'When the timer ends, every other tile drops away.', 'It gets faster and there are fewer safe tiles each time.'] },
+    arena: { name: 'Battle Arena', icon: '👑', kind: 'final', time: 150000,
+      rules: ['Dive into players to knock them back.', 'The platform keeps shrinking. Fall off and you are out.', 'The last one standing wins the crown.'] },
+  };
+  const PRE = ['lights', 'bomb', 'tiles', 'obstacle', 'safe'];
+  const PLAYLISTS = { quick: ['lights', 'tiles'], standard: ['lights', 'bomb', 'tiles', 'obstacle'], full: PRE };
+  const SYMBOLS = ['⭐', '🍎', '🌙', '⚡', '💎', '🍀'];
+
+  function rng(seed) {
+    let a = seed >>> 0;
+    return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+
+  // ----- Red Light, Green Light -----
+  function lightSchedule(seed) {
+    const r = rng(seed ^ 0x5151), out = [];
+    let t = 0;
+    while (t < 200000) {
+      out.push([t, 'g']); t += 2200 + r() * 3300;
+      out.push([t, 'w']); t += 750;
+      out.push([t, 'r']); t += 1800 + r() * 2200;
+    }
+    return out;
+  }
+  function lightAt(sched, t) {
+    let i = 0;
+    while (i + 1 < sched.length && sched[i + 1][0] <= t) i++;
+    return { s: t < 0 ? 'g' : sched[i][1], start: sched[i][0], next: sched[i + 1] ? sched[i + 1][0] : Infinity };
+  }
+
+  // ----- Falling Tiles: two floors of hexagons -----
+  const HEX = 46, RING = 7, HCX = 700, HCY = 700, SQ3 = Math.sqrt(3);
+  const hexes = [];
+  const hexIndex = new Map();
+  for (let q = -RING; q <= RING; q++) for (let r = Math.max(-RING, -q - RING); r <= Math.min(RING, -q + RING); r++) {
+    hexIndex.set(q + ',' + r, hexes.length);
+    hexes.push({ q, r, x: HCX + HEX * SQ3 * (q + r / 2), y: HCY + HEX * 1.5 * r, ring: Math.max(Math.abs(q), Math.abs(r), Math.abs(-q - r)) });
+  }
+  function hexAt(x, y) {
+    const fq = (SQ3 / 3 * (x - HCX) - (y - HCY) / 3) / HEX, fr = (2 / 3 * (y - HCY)) / HEX, fs = -fq - fr;
+    let q = Math.round(fq), r = Math.round(fr), s = Math.round(fs);
+    const dq = Math.abs(q - fq), dr = Math.abs(r - fr), ds = Math.abs(s - fs);
+    if (dq > dr && dq > ds) q = -r - s; else if (dr > ds) r = -q - s;
+    const i = hexIndex.get(q + ',' + r);
+    return i == null ? -1 : i;
+  }
+
+  // ----- Safe Spot: a 5x5 grid -----
+  const CELL = 170, GRID = 5;
+  const cellAt = (x, y) => {
+    const c = Math.floor(x / CELL), r = Math.floor(y / CELL);
+    return c < 0 || r < 0 || c >= GRID || r >= GRID ? -1 : r * GRID + c;
+  };
+
+  // ----- Battle Arena: a shrinking round platform -----
+  const ACX = 700, ACY = 700;
+  function arenaRadius(t) {
+    const lerp = (a, b, k) => a + (b - a) * Math.max(0, Math.min(1, k));
+    if (t < 12000) return 620;
+    if (t < 80000) return lerp(620, 170, (t - 12000) / 68000);
+    if (t < 100000) return 170;
+    return lerp(170, 0, (t - 100000) / 40000);
+  }
+
+  // ----- Obstacle Rush: a course of sections built from the seed -----
+  const SECTION_W = 600, COURSE_H = 700;
+  function course(seed) {
+    const r = rng(seed ^ 0x0b57), kinds = ['sweep', 'walls', 'pits', 'bumpers', 'sweep2', 'pushers'];
+    for (let i = kinds.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [kinds[i], kinds[j]] = [kinds[j], kinds[i]]; }
+    const sections = [], flags = [60];
+    let x = 450;
+    for (const k of kinds) {
+      const s = { kind: k, x, sweepers: [], walls: [], pits: [], bumpers: [], pushers: [] };
+      const dir = () => (r() < 0.5 ? -1 : 1);
+      if (k === 'sweep') s.sweepers.push({ x: x + 300, y: 350, len: 335, w: dir() * (1.3 + r() * 0.6), ph: r() * 6.28 });
+      if (k === 'sweep2') {
+        const d = dir();
+        s.sweepers.push({ x: x + 160, y: 190, len: 205, w: d * (1.6 + r() * 0.5), ph: r() * 6.28 });
+        s.sweepers.push({ x: x + 440, y: 510, len: 205, w: -d * (1.6 + r() * 0.5), ph: r() * 6.28 });
+      }
+      if (k === 'walls') for (let j = 0; j < 3; j++) s.walls.push({ x: x + 110 + j * 190, th: 36, gap: 175, amp: 200 + r() * 40, w: 0.9 + r() * 0.8, ph: r() * 6.28 });
+      if (k === 'pits') {
+        // three rows of holes, each row leaves a different lane open
+        for (let j = 0; j < 3; j++) {
+          const open = Math.floor(r() * 3), px = x + 40 + j * 200;
+          for (let lane = 0; lane < 3; lane++) if (lane !== open) s.pits.push({ x: px, y: 20 + lane * 225, w: 120, h: 210 });
+        }
+      }
+      if (k === 'bumpers') for (let j = 0; j < 8; j++) s.bumpers.push({ x: x + 70 + (j % 4) * 150 + (j >= 4 ? 75 : 0), y: j >= 4 ? 470 + r() * 120 : 110 + r() * 140, r: 38 + r() * 18 });
+      if (k === 'pushers') for (let j = 0; j < 4; j++) s.pushers.push({ x: x + 90 + j * 140, size: 90, amp: 270, w: 1.4 + r() * 0.9, ph: r() * 6.28 });
+      sections.push(s);
+      x += SECTION_W;
+      flags.push(x - 40);
+    }
+    return { w: x + 450, h: COURSE_H, finish: x + 150, sections, flags: flags.slice(0, -1) };
+  }
+  const sweeperAngle = (s, t) => s.ph + s.w * t / 1000;
+  const wallGap = (w, t) => COURSE_H / 2 + Math.sin(w.ph + w.w * t / 1000) * w.amp;
+  const pusherY = (p, t) => COURSE_H / 2 + Math.sin(p.ph + p.w * t / 1000) * p.amp;
+
+  // Moves a bean out of the course's obstacles. b = { x, y, z, kx, ky }; returns 'hit', 'pit' or null.
+  function courseCollide(c, b, t) {
+    let ev = null;
+    for (const s of c.sections) {
+      if (b.x < s.x - 360 || b.x > s.x + SECTION_W + 360) continue;
+      for (const sw of s.sweepers) {
+        if (b.z > 14) continue;
+        const a = sweeperAngle(sw, t), ux = Math.cos(a), uy = Math.sin(a);
+        const dx = b.x - sw.x, dy = b.y - sw.y, along = Math.max(-sw.len, Math.min(sw.len, dx * ux + dy * uy));
+        const px = sw.x + ux * along, py = sw.y + uy * along, ex = b.x - px, ey = b.y - py, d = Math.hypot(ex, ey);
+        if (d < R + 9) {
+          const nx = d ? ex / d : -uy, ny = d ? ey / d : ux;
+          b.x = px + nx * (R + 10); b.y = py + ny * (R + 10);
+          const sp = Math.abs(sw.w) * Math.abs(along) + 250;
+          b.kx = nx * Math.min(900, sp + 200); b.ky = ny * Math.min(900, sp + 200);
+          ev = 'hit';
+        }
+      }
+      for (const w of s.walls) {
+        const g = wallGap(w, t);
+        if (Math.abs(b.x - w.x) < w.th / 2 + R && Math.abs(b.y - g) > w.gap / 2 - R * 0.6) {
+          // inside a wall segment: push out sideways (towards the gap) or back
+          const back = b.x < w.x ? w.x - w.th / 2 - R : w.x + w.th / 2 + R;
+          b.x = back; b.kx = (b.x < w.x ? -1 : 1) * 160;
+        }
+      }
+      for (const p of s.pushers) {
+        const py = pusherY(p, t), hs = p.size / 2;
+        const dx = b.x - p.x, dy = b.y - py;
+        if (Math.abs(dx) < hs + R && Math.abs(dy) < hs + R) {
+          const ox = hs + R - Math.abs(dx), oy = hs + R - Math.abs(dy);
+          if (ox < oy) { b.x += Math.sign(dx || 1) * ox; b.kx = Math.sign(dx || 1) * 380; }
+          else { b.y += Math.sign(dy || 1) * oy; b.ky = Math.sign(dy || 1) * 620; }
+          ev = 'hit';
+        }
+      }
+      for (const m of s.bumpers) {
+        const dx = b.x - m.x, dy = b.y - m.y, d = Math.hypot(dx, dy);
+        if (d < m.r + R) {
+          const nx = d ? dx / d : 1, ny = d ? dy / d : 0;
+          b.x = m.x + nx * (m.r + R + 1); b.y = m.y + ny * (m.r + R + 1);
+          b.kx = nx * 620; b.ky = ny * 620;
+          ev = ev || 'bump';
+        }
+      }
+      if (b.z < 4) for (const p of s.pits) if (b.x > p.x + 6 && b.x < p.x + p.w - 6 && b.y > p.y + 6 && b.y < p.y + p.h - 6) ev = 'pit';
+    }
+    return ev;
+  }
+
+  // ----- Bomb Tag arena -----
+  const BOMB = { w: 1600, h: 1100, pillars: [{ x: 420, y: 330, r: 62 }, { x: 1180, y: 330, r: 62 }, { x: 420, y: 770, r: 62 }, { x: 1180, y: 770, r: 62 }, { x: 800, y: 550, r: 85 }] };
+
+  // Size of each mode's world, used for clamping and the camera.
+  function layout(mode, seed) {
+    if (mode === 'lights') return { w: 2600, h: 900, finish: 2280, watcher: { x: 2470, y: 450 }, sched: lightSchedule(seed) };
+    if (mode === 'bomb') return { w: BOMB.w, h: BOMB.h, pillars: BOMB.pillars };
+    if (mode === 'tiles') return { w: 1400, h: 1400, open: true };
+    if (mode === 'obstacle') { const c = course(seed); return { w: c.w, h: c.h, finish: c.finish, course: c }; }
+    if (mode === 'safe') return { w: CELL * GRID, h: CELL * GRID };
+    if (mode === 'arena') return { w: 1400, h: 1400, open: true };
+    return { w: 1000, h: 1000 };
+  }
+
+  function spawns(mode, n, seed) {
+    const r = rng(seed ^ 0x77), out = [];
+    if (mode === 'lights' || mode === 'obstacle') {
+      const rows = Math.max(6, Math.ceil(n / 3)), h = mode === 'lights' ? 900 : COURSE_H;
+      for (let i = 0; i < n; i++) out.push({ x: 70 + (i % 3) * 55 + (Math.floor(i / 3) % 2) * 25, y: 60 + (Math.floor(i / 3) + 0.5) * ((h - 120) / Math.ceil(n / 3)) });
+      void rows;
+    } else if (mode === 'tiles') {
+      const pool = hexes.map((h, i) => i).filter(i => hexes[i].ring >= 1 && hexes[i].ring <= 5);
+      for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+      for (let i = 0; i < n; i++) { const h = hexes[pool[i % pool.length]]; out.push({ x: h.x, y: h.y }); }
+    } else if (mode === 'safe') {
+      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; out.push({ x: 425 + Math.cos(a) * 300, y: 425 + Math.sin(a) * 300 }); }
+    } else if (mode === 'bomb') {
+      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; out.push({ x: 800 + Math.cos(a) * 560, y: 550 + Math.sin(a) * 380 }); }
+    } else {
+      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; out.push({ x: ACX + Math.cos(a) * 430, y: ACY + Math.sin(a) * 430 }); }
+    }
+    return out;
+  }
+
+  return { R, SPEED, DASH, DASH_CD, JUMP_V, GRAV, COLORS, HATS, MODES, PRE, PLAYLISTS, SYMBOLS, rng, lightSchedule, lightAt,
+    HEX, hexes, hexAt, CELL, GRID, cellAt, ACX, ACY, arenaRadius, course, courseCollide, sweeperAngle, wallGap, pusherY, layout, spawns, COURSE_H, SECTION_W };
+});

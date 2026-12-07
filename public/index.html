@@ -18,7 +18,7 @@
       <svg viewBox="0 0 24 24" class="bolt"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>
       <span>HASTE<em>CASINO</em></span>
     </div>
-    <p class="tag">Enter the arena. Poker, Lucky 9, Blackjack, Baccarat, quiz battles, Hero Dash races, Bingo Hall and Sketch Clash with your friends.<br>Climb the ranks from Recruit to Eternal.</p>
+    <p class="tag">Enter the arena. Poker, Lucky 9, Blackjack, Baccarat, quiz battles, Hero Dash races, Bingo Hall, Sketch Clash and Party Royale with your friends.<br>Climb the ranks from Recruit to Eternal.</p>
 
     <h2 class="section-title">Choose your game</h2>
     <div class="game-pick" id="gamePick">
@@ -30,6 +30,7 @@
       <button class="gp" data-g="race"><div class="gp-art art-race"><span>⚔️</span></div><b>Hero Dash</b><small>Pick a hero, run, jump, runes · 30 players</small></button>
       <button class="gp" data-g="bingo"><div class="gp-art art-bingo"><span>B·75</span></div><b>Bingo Hall</b><small>75-ball bingo with a caller · 30 players</small></button>
       <button class="gp" data-g="sketch"><div class="gp-art art-sketch"><span>✎</span></div><b>Sketch Clash</b><small>Draw it, guess it · 30 players</small></button>
+      <button class="gp gp-wide" data-g="royale"><div class="gp-art art-royale"><span>👑</span></div><div class="gp-txt"><em class="gp-new">NEW</em><b>Party Royale</b><small>A knockout tournament for up to 30 players: Red Light Green Light, Bomb Tag, Falling Tiles, Obstacle Rush, Safe Spot and a Battle Arena final</small></div></button>
     </div>
 
     <div class="lobby-grid">
@@ -64,7 +65,7 @@
           <label>Invite link or code <input id="code" required placeholder="paste link here"></label>
           <button class="btn wide" type="submit">Join</button>
         </form>
-        <h2 style="margin-top:24px" class="top-head">🏆 Top players <span class="lb-tabs mini"><button class="lb-tab on" data-t="casino" type="button">Casino</button><button class="lb-tab" data-t="quiz" type="button">Quiz</button><button class="lb-tab" data-t="race" type="button">Hero Dash</button><button class="lb-tab" data-t="bingo" type="button">Bingo</button><button class="lb-tab" data-t="sketch" type="button">Sketch</button></span></h2>
+        <h2 style="margin-top:24px" class="top-head">🏆 Top players <span class="lb-tabs mini"><button class="lb-tab on" data-t="casino" type="button">Casino</button><button class="lb-tab" data-t="quiz" type="button">Quiz</button><button class="lb-tab" data-t="race" type="button">Hero Dash</button><button class="lb-tab" data-t="bingo" type="button">Bingo</button><button class="lb-tab" data-t="sketch" type="button">Sketch</button><button class="lb-tab" data-t="royale" type="button">Royale</button></span></h2>
         <div id="top5" class="top5"><p class="note">No ranked games yet. Be the first!</p></div>
         <a class="btn wide" href="/leaderboard" style="margin-top:10px">View full leaderboard</a>
       </div>
@@ -86,10 +87,9 @@
     document.querySelectorAll('.gp').forEach(b => b.classList.toggle('on', b.dataset.g === game));
     document.querySelectorAll('.dp').forEach(b => b.classList.toggle('on', b.dataset.d === dealer));
     $('holdemFields').classList.toggle('hidden', game !== 'holdem');
-    $('bankFields').classList.toggle('hidden', game === 'holdem' || game === 'quiz');
-    $('bankFields').classList.toggle('hidden', ['holdem', 'quiz', 'race', 'bingo', 'sketch'].includes(game));
+    $('bankFields').classList.toggle('hidden', ['holdem', 'quiz', 'race', 'bingo', 'sketch', 'royale'].includes(game));
     $('quizFields').classList.toggle('hidden', game !== 'quiz');
-    const party = ['quiz', 'race', 'sketch'].includes(game); // bingo keeps the dealer: they call the numbers
+    const party = ['quiz', 'race', 'sketch', 'royale'].includes(game); // bingo keeps the dealer: they call the numbers
     $('dealerPick').classList.toggle('hidden', party);
     $('dealerLabel').classList.toggle('hidden', party);
     $('dealerNote').textContent = game === 'bingo' ? '(calls the numbers)' : '';

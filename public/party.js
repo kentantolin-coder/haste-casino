@@ -7,7 +7,7 @@ const MEDAL = ['🥇', '🥈', '🥉'];
 const AV_COLORS = ['#e0503d', '#2f6fc0', '#e9b44c', '#2fae6a', '#9b5fe0', '#ff7ab6', '#16a085', '#ff9f1c', '#2de2e6', '#c0392b'];
 const avColor = id => AV_COLORS[[...String(id)].reduce((a, c) => a + c.charCodeAt(0), 0) % AV_COLORS.length];
 const initials = name => String(name || '?').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
-const avatar = (p, cls = '') => `<i class="pt-av ${cls}" style="--c:${avColor(p.id)}">${esc(initials(p.name))}</i>`;
+const avatar = (p, cls = '') => `<i class="pt-av ${cls}" style="--c:${p.color || avColor(p.id)}">${esc(initials(p.name))}</i>`;
 const titleChip = b => (b ? `<span class="qz-title-chip" style="--tc:${b.color}">${esc(b.title)}</span>` : '');
 
 const Party = {

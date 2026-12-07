@@ -15,6 +15,8 @@ Play chips only. There is no real money anywhere in the app.
   them: tap to sprint, jump obstacles, and grab runes for power-ups. Races can be one-offs or a series of up to 5.
 - **Bingo Hall**: 75-ball bingo for up to 30 players. Lyra or Raprap calls the balls (out loud if you like), everyone
   gets their own card, and the first to complete the pattern and shout BINGO wins the round.
+- **Party Royale**: a knockout tournament of real-time mini-games for up to 30 players. Every round sends some players
+  home until the last few fight for the crown on a shrinking platform.
 - **Sketch Clash**: draw and guess for up to 30 players. Each turn one player draws a secret word and everyone else
   races to guess it in the chat.
 
@@ -59,6 +61,22 @@ Play chips only. There is no real money anywhere in the app.
   harder: line, four corners, big X, frame, then blackout. Every round deals fresh cards.
 - **Who's close** shows how many numbers each player still needs. The called board shows every ball so far.
 - Most round wins is the champion. Results go into the Hall of Fame (`/leaderboard#bingo`), with titles from Dauber to Bingo Legend.
+
+## Party Royale
+- **Controls**: WASD or the arrow keys to move (on a phone, drag on the left side of the screen), Space or JUMP to jump,
+  Shift or DIVE to dive. A dive knocks nearby players back.
+- **Rounds**:
+  - 🚦 **Red Light, Green Light**: run while the stone owl looks away, freeze when its eyes glow red. The first few across the line go through.
+  - 💣 **Bomb Tag**: touch someone to pass your bomb. Whoever holds one when the fuse runs out is out.
+  - ⬢ **Falling Tiles**: two floors of hexagons that drop a moment after you step on them. Fall through both and you're out.
+  - 🏁 **Obstacle Rush**: spinning bars (jump them), sliding walls, pushers, bumpers and pits (back to the last flag).
+  - ⭐ **Safe Spot**: stand on a tile with the shown symbol before the others drop away. It gets faster each time.
+  - 👑 **Battle Arena** (the final): knock rivals off a platform that keeps shrinking. Last one standing wins.
+- **The host picks** Quick (2 rounds plus the final), Standard (4 plus the final) or Full (all 5 plus the final), in classic or shuffled order.
+  Each round's quota is worked out from how many are left, e.g. 30 → 25 → 20 → 15 → 10 → a final of 6.
+  A round that couldn't send anyone home (only the final group is left) is skipped.
+- Each player picks a bean colour and hat in the lobby. Players who are out, or who join mid-game, watch and can switch who they follow.
+- Results go into the Hall of Fame (`/leaderboard#royale`), with titles from Stumbler to Last One Standing.
 
 ## Sketch Clash
 - The artist picks one of three words and draws it with the brush, fill bucket, eraser, 14 colours and 4 sizes
@@ -118,8 +136,9 @@ the browser sends has a handler on the server.
 - `lib/bank.js`: Lucky 9, Blackjack and Baccarat engine (player vs house)
 - `lib/rankings.js`: MMR, tiers and leaderboard
 - `lib/quiz.js`: Quiz Battle engine (questions, timing, scoring)
-- `lib/race.js`, `lib/bingo.js`, `lib/sketch.js`: Hero Dash, Bingo Hall and Sketch Clash engines
+- `lib/race.js`, `lib/bingo.js`, `lib/sketch.js`, `lib/royale.js`: Hero Dash, Bingo Hall, Sketch Clash and Party Royale engines
+- `public/royale-shared.js`: Party Royale rules and course geometry, shared by the server and the browser
 - `server.js`: Express and Socket.IO server, rooms, host controls, timer loop, ranking
 - `public/`: lobby (`index.html`), poker table (`table.html`, `table.js`), house games (`casino.html`, `casino.js`),
   quiz (`quiz.html`, `quiz.js`), Hero Dash (`race.html`, `race.js`, `hero-art.js`),
-  Bingo Hall (`bingo.html`, `bingo.js`), Sketch Clash (`sketch.html`, `sketch.js`), shared party-game code (`party.js`), shared client code (`common.js`), dealers (`dealer.js`), leaderboard and styles (`style.css`)
+  Bingo Hall (`bingo.html`, `bingo.js`), Sketch Clash (`sketch.html`, `sketch.js`), Party Royale (`royale.html`, `royale.js`), shared party-game code (`party.js`), shared client code (`common.js`), dealers (`dealer.js`), leaderboard and styles (`style.css`)

@@ -7,11 +7,12 @@ const crypto = require('crypto');
 const { Server } = require('socket.io');
 const { Game } = require('./game');
 const { BankTable, GAMES } = require('./lib/bank');
-const { Rankings, TIERS, QUIZ_TITLES, RACE_TITLES, BINGO_TITLES, SKETCH_TITLES } = require('./lib/rankings');
+const { Rankings, TIERS, QUIZ_TITLES, RACE_TITLES, BINGO_TITLES, SKETCH_TITLES, ROYALE_TITLES } = require('./lib/rankings');
 const { BingoGame } = require('./lib/bingo');
 const { SketchGame } = require('./lib/sketch');
 const { QuizGame } = require('./lib/quiz');
 const { RaceTable } = require('./lib/race');
+const { RoyaleGame } = require('./lib/royale');
 
 const app = express();
 const server = http.createServer(app);
@@ -35,8 +36,9 @@ const isRace = g => g instanceof RaceTable;
 const isBingo = g => g instanceof BingoGame;
 const isSketch = g => g instanceof SketchGame;
 // Party games: up to 30 players, public player tags, results go to a Hall of Fame.
-const isParty = g => isQuiz(g) || isRace(g) || isBingo(g) || isSketch(g);
-const PAGES = { quiz: 'quiz.html', race: 'race.html', bingo: 'bingo.html', sketch: 'sketch.html' };
+const isRoyale = g => g instanceof RoyaleGame;
+const isParty = g => isQuiz(g) || isRace(g) || isBingo(g) || isSketch(g) || isRoyale(g);
+const PAGES = { quiz: 'quiz.html', race: 'race.html', bingo: 'bingo.html', sketch: 'sketch.html', royale: 'royale.html' };
 
 app.post('/api/create', (req, res) => {
   const { hostId, type = 'holdem', dealer } = req.body || {};
@@ -58,6 +60,8 @@ app.post('/api/create', (req, res) => {
     g = new BingoGame(id, hostId, { pattern: req.body.pattern, speed: req.body.speed, rounds: req.body.rounds, dealer });
   } else if (type === 'sketch') {
     g = new SketchGame(id, hostId, {});
+  } else if (type === 'royale') {
+    g = new RoyaleGame(id, hostId, { length: req.body.length, order: req.body.order });
   } else if (type === 'quiz') {
     g = new QuizGame(id, hostId, { title: req.body.title });
   } else return res.status(400).json({ error: 'unknown game' });
@@ -67,7 +71,8 @@ app.post('/api/create', (req, res) => {
 });
 
 app.get('/api/leaderboard', (req, res) => res.json({ players: rankings.leaderboard(100), tiers: TIERS, quiz: rankings.quizLeaderboard(100), quizTitles: QUIZ_TITLES, race: rankings.raceLeaderboard(100), raceTitles: RACE_TITLES,
-  bingo: rankings.partyLeaderboard('bingo', 100), bingoTitles: BINGO_TITLES, sketch: rankings.partyLeaderboard('sketch', 100), sketchTitles: SKETCH_TITLES }));
+  bingo: rankings.partyLeaderboard('bingo', 100), bingoTitles: BINGO_TITLES, sketch: rankings.partyLeaderboard('sketch', 100), sketchTitles: SKETCH_TITLES,
+  royale: rankings.partyLeaderboard('royale', 100), royaleTitles: ROYALE_TITLES }));
 app.get('/api/rank/:id', (req, res) => res.json(rankings.badge(String(req.params.id))));
 app.get('/game/:id', (req, res) => {
   const g = games.get(req.params.id);
@@ -77,7 +82,7 @@ app.get('/api/quiz/:id/info', (req, res) => {
   const g = games.get(req.params.id);
   if (!g || !isParty(g)) return res.status(404).json({ error: 'not found' });
   const p = String(req.query.p || '');
-  res.json({ title: g.title || { race: 'Hero Dash', bingo: 'Bingo Hall', sketch: 'Sketch Clash' }[g.type], isHost: p === g.hostId, joined: !!g.players[p], count: Object.keys(g.players).length, max: g.settings.maxPlayers, phase: g.phase });
+  res.json({ title: g.title || { race: 'Hero Dash', bingo: 'Bingo Hall', sketch: 'Sketch Clash', royale: 'Party Royale' }[g.type], isHost: p === g.hostId, joined: !!g.players[p], count: Object.keys(g.players).length, max: g.settings.maxPlayers, phase: g.phase });
 });
 // Quiz pictures. The random picture id is only sent out once its question is shown.
 app.get('/quiz-img/:gid/:img', (req, res) => {
@@ -145,6 +150,15 @@ setInterval(() => {
     if (g.tick()) broadcast(g);
     io.to(g.id).volatile.emit('race:pos', { t: g.clock(), p: g.positions() });
   }
+  // Party Royale: positions, knockbacks, dropping tiles and effects
+  for (const g of games.values()) {
+    if (!isRoyale(g) || g.phase === 'lobby' || g.phase === 'final') continue;
+    if (g.tick()) broadcast(g);
+    if (g.phase !== 'lobby' && g.phase !== 'final') io.to(g.id).volatile.emit('ry:p', { t: g.clock(), p: g.positions() });
+    if (g.knocks.length) { io.to(g.id).emit('ry:knock', g.knocks); g.knocks = []; }
+    if (g.tileEv.length) { io.to(g.id).emit('ry:tiles', g.tileEv); g.tileEv = []; }
+    if (g.fx.length) { io.to(g.id).emit('ry:fx', g.fx); g.fx = []; }
+  }
 }, 100);
 
 io.on('connection', socket => {
@@ -203,6 +217,17 @@ io.on('connection', socket => {
   socket.on('race:hit', () => { if (game && isRace(game)) { game.hit(pid()); broadcast(game); } });
   socket.on('race:look', look => run(g => (isRace(g) ? g.setLook(pid(), look || {}) : null)));
   socket.on('race:settings', st => run(g => (isRace(g) ? (pid() === g.hostId ? g.setSettings(st || {}) : 'Only the host can change this') : null)));
+
+  // party royale
+  let lastPos = 0;
+  socket.on('ry:pos', d => {
+    if (!game || !isRoyale(game) || Date.now() - lastPos < 35) return;
+    lastPos = Date.now();
+    game.move(pid(), d);
+  });
+  socket.on('ry:act', () => { if (game && isRoyale(game)) game.act(pid()); });
+  socket.on('ry:look', look => run(g => (isRoyale(g) ? g.setLook(pid(), look || {}) : null)));
+  socket.on('ry:settings', st => run(host(g => (isRoyale(g) ? g.setSettings(st || {}) : null))));
 
   // bingo
   socket.on('bingo:claim', () => run(g => (isBingo(g) ? g.claim(pid()) : null)));
