@@ -1024,3 +1024,70 @@ form.qz-answers.typed .btn { padding: 0 24px; font-size: 17px; }
 .qz-drop.small-drop img { max-height: 180px; }
 .qz-blur-opt { margin: -6px 0 12px !important; }
 @media (max-width: 640px) { .phase-reveal .qz-flip .qz-img img { max-height: 18vh; } .qz-reveal-note { font-size: 14px; padding: 8px 12px; } }
+
+/* ================= DERBY DASH ================= */
+.rc-main { flex: 1; width: 100%; max-width: 1200px; margin: 0 auto; padding: 14px 14px 30px; display: flex; flex-direction: column; gap: 12px; }
+.rc-arena { position: relative; width: 100%; height: clamp(260px, 52vh, 520px); border-radius: 20px; overflow: hidden; border: 1px solid #5a4024;
+  box-shadow: 0 0 0 1px #000, inset 0 1px 0 #e9b44c33, 0 20px 50px #000b; background: #120c08; touch-action: none; }
+.rc-arena canvas { display: block; }
+.rc-hud { position: absolute; inset: 0; pointer-events: none; }
+.rc-prog { position: absolute; left: 16px; right: 56px; top: 14px; height: 10px; border-radius: 99px; background: #0009; border: 1px solid #ffffff22; }
+.rc-prog i { position: absolute; top: 50%; width: 10px; height: 10px; border-radius: 50%; background: var(--c); transform: translate(-50%, -50%); box-shadow: 0 0 0 1px #000a; transition: left .1s linear; }
+.rc-prog i.me { width: 16px; height: 16px; z-index: 2; box-shadow: 0 0 0 2px #fff, 0 0 12px var(--c); }
+.rc-flag { position: absolute; right: -30px; top: 50%; transform: translateY(-50%); font-size: 20px; }
+.rc-place { position: absolute; left: 16px; top: 34px; font-size: 15px; color: #fffc; text-shadow: 0 2px 4px #000; }
+.rc-place b { font-family: var(--display); font-size: 32px; color: #fff3d0; }
+.rc-timer { position: absolute; right: 16px; top: 36px; font-weight: 800; color: #fff; text-shadow: 0 2px 4px #000; font-variant-numeric: tabular-nums; }
+.rc-fx { position: absolute; left: 16px; top: 80px; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.rc-fx span { background: #000a; border: 1px solid #ffffff33; border-radius: 99px; padding: 3px 10px; font-size: 13px; font-weight: 700; }
+.rc-count { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); font-family: var(--display); font-weight: 900; font-size: clamp(60px, 14vw, 140px);
+  color: #fff3d0; text-shadow: 0 0 40px #e9b44c, 0 6px 0 #6b4512; animation: rcCount .9s var(--spring) both; pointer-events: none; }
+@keyframes rcCount { from { transform: translate(-50%, -50%) scale(2.2); opacity: 0; } }
+.rc-banner { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); padding: 10px 20px; border-radius: 16px; font-weight: 800; font-size: 18px; white-space: nowrap;
+  background: linear-gradient(180deg, #1e1711f0, #130e0bf0); border: 1px solid #e9b44c; box-shadow: 0 0 30px #e9b44c55; animation: qzSlam .5s var(--spring) both; pointer-events: none; }
+.rc-controls { display: grid; grid-template-columns: 1fr 90px 1fr; gap: 10px; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.rc-btn { border: 0; border-radius: 20px; min-height: 92px; color: #fff; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  font-family: var(--display); box-shadow: inset 0 1px 0 #fff5, inset 0 -6px 0 #0005, 0 10px 24px #0009; transition: transform .06s, filter .06s; -webkit-touch-callout: none; }
+.rc-btn b { font-size: 28px; letter-spacing: 2px; } .rc-btn small { font-family: Inter, sans-serif; font-size: 12px; opacity: .8; }
+.rc-btn.down { transform: translateY(4px) scale(.97); filter: brightness(1.25); box-shadow: inset 0 1px 0 #fff5, inset 0 -2px 0 #0005, 0 4px 10px #0009; }
+.rc-btn.run { background: linear-gradient(180deg, #2fae6a, #17673c); }
+.rc-btn.jump { background: linear-gradient(180deg, #3b7fd6, #1d4a8f); }
+.rc-btn.item { background: linear-gradient(180deg, #3a2c1c, #1a130d); border: 1px solid #4a3824; }
+.rc-btn.item span { font-size: 34px; line-height: 1; }
+.rc-btn.item.ready { background: linear-gradient(180deg, #9b5fe0, #5b2ea0); animation: qzPulse 1s infinite; }
+.rc-keys { text-align: center; color: var(--muted); font-size: 13px; margin: 0; }
+.rc-panel:empty { display: none; }
+.rc-lobby { display: grid; grid-template-columns: 1fr 340px; gap: 20px; padding: 20px; }
+.rc-lobby h2 { margin: 0 0 8px; } .rc-lobby h3, .rc-look-wrap h3 { font-family: var(--display); color: var(--bolt); margin: 16px 0 8px; }
+.rc-how { margin: 0; padding-left: 18px; color: #e8dcc6; line-height: 1.6; font-size: 14px; }
+.rc-how li { margin-bottom: 6px; }
+.rc-look { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.rc-look-wrap { text-align: center; margin: 10px 0 18px; } .rc-look-wrap .rc-look { justify-content: center; }
+.rc-swatches { display: flex; gap: 6px; flex-wrap: wrap; }
+.rc-swatches button { width: 28px; height: 28px; border-radius: 50%; border: 2px solid #0008; cursor: pointer; }
+.rc-swatches button.on { box-shadow: 0 0 0 3px var(--bolt); }
+.rc-lobby-side .qz-chips { justify-content: flex-start; max-height: 260px; overflow-y: auto; margin-bottom: 14px; }
+.rc-lobby-side .qz-chip i { font-size: 13px; }
+.rc-again { text-align: center; margin: 16px 0 4px; }
+.rc-again .btn { padding: 12px 26px; font-size: 17px; }
+.rc-results .qz-pod .who .av { font-size: 26px; }
+.rc-wait { margin: 0 auto; }
+.rc-wait h2 { font-family: var(--display); margin: 0 0 6px; }
+@media (max-width: 900px) { .rc-lobby { grid-template-columns: 1fr; } }
+@media (max-width: 640px) {
+  .rc-main { padding: 8px 8px 20px; gap: 8px; }
+  .rc-arena { height: 46vh; border-radius: 14px; }
+  body.rc-racing .rc-arena { height: 44dvh; }
+  body.rc-racing .topbar .pill.dim, body.rc-racing .top-actions a { display: none; }
+  body.rc-racing .rc-panel { display: none; }
+  .rc-controls { grid-template-columns: 1fr 76px 1fr; }
+  .rc-btn { min-height: 118px; }
+  .rc-keys { display: none; }
+  .rc-place b { font-size: 26px; }
+}
+.art-race { background: radial-gradient(circle, #c96a2e, #3a1a08); }
+.game-pick { grid-template-columns: repeat(6, 1fr); }
+.gp-art span { line-height: 1; }
+.race-kind { margin: 4px 0 6px; }
+@media (max-width: 1100px) { .game-pick { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 640px) { .game-pick { grid-template-columns: repeat(2, 1fr); } }

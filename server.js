@@ -7,8 +7,9 @@ const crypto = require('crypto');
 const { Server } = require('socket.io');
 const { Game } = require('./game');
 const { BankTable, GAMES } = require('./lib/bank');
-const { Rankings, TIERS, QUIZ_TITLES } = require('./lib/rankings');
+const { Rankings, TIERS, QUIZ_TITLES, RACE_TITLES } = require('./lib/rankings');
 const { QuizGame } = require('./lib/quiz');
+const { RaceTable } = require('./lib/race');
 
 const app = express();
 const server = http.createServer(app);
@@ -28,6 +29,7 @@ function cleanName(n) {
 }
 const isBank = g => g instanceof BankTable;
 const isQuiz = g => g instanceof QuizGame;
+const isRace = g => g instanceof RaceTable;
 
 app.post('/api/create', (req, res) => {
   const { hostId, type = 'holdem', dealer } = req.body || {};
@@ -43,6 +45,8 @@ app.post('/api/create', (req, res) => {
     const mb = pos(minBet, 10);
     g = new BankTable(id, hostId, type, { minBet: mb, maxBet: Math.max(pos(maxBet, mb * 50), mb), startingStack: pos(startingStack, mb * 100), dealer });
     g.say('Welcome! Take a seat and place your bets.');
+  } else if (type === 'race') {
+    g = new RaceTable(id, hostId, { kind: req.body.kind });
   } else if (type === 'quiz') {
     g = new QuizGame(id, hostId, { title: req.body.title });
   } else return res.status(400).json({ error: 'unknown game' });
@@ -51,17 +55,17 @@ app.post('/api/create', (req, res) => {
   res.json({ id });
 });
 
-app.get('/api/leaderboard', (req, res) => res.json({ players: rankings.leaderboard(100), tiers: TIERS, quiz: rankings.quizLeaderboard(100), quizTitles: QUIZ_TITLES }));
+app.get('/api/leaderboard', (req, res) => res.json({ players: rankings.leaderboard(100), tiers: TIERS, quiz: rankings.quizLeaderboard(100), quizTitles: QUIZ_TITLES, race: rankings.raceLeaderboard(100), raceTitles: RACE_TITLES }));
 app.get('/api/rank/:id', (req, res) => res.json(rankings.badge(String(req.params.id))));
 app.get('/game/:id', (req, res) => {
   const g = games.get(req.params.id);
-  res.sendFile(path.join(__dirname, 'public', g && isBank(g) ? 'casino.html' : g && isQuiz(g) ? 'quiz.html' : 'table.html'));
+  res.sendFile(path.join(__dirname, 'public', g && isBank(g) ? 'casino.html' : g && isQuiz(g) ? 'quiz.html' : g && isRace(g) ? 'race.html' : 'table.html'));
 });
 app.get('/api/quiz/:id/info', (req, res) => {
   const g = games.get(req.params.id);
-  if (!g || !isQuiz(g)) return res.status(404).json({ error: 'not found' });
+  if (!g || !(isQuiz(g) || isRace(g))) return res.status(404).json({ error: 'not found' });
   const p = String(req.query.p || '');
-  res.json({ title: g.title, isHost: p === g.hostId, joined: !!g.players[p], count: Object.keys(g.players).length, max: g.settings.maxPlayers, phase: g.phase });
+  res.json({ title: g.title || 'Derby Dash', isHost: p === g.hostId, joined: !!g.players[p], count: Object.keys(g.players).length, max: g.settings.maxPlayers, phase: g.phase });
 });
 // Quiz pictures. The random picture id is only sent out once its question is shown.
 app.get('/quiz-img/:gid/:img', (req, res) => {
@@ -86,17 +90,18 @@ function broadcast(g) {
   lastActivity.set(g.id, Date.now());
   const room = io.sockets.adapter.rooms.get(g.id);
   if (!room) return;
-  if (isQuiz(g)) {
-    // Record a finished quiz once, then show everyone's all-time quiz title on the results screen.
+  if (isRace(g) || isQuiz(g)) {
+    // Record a finished quiz or race once, then show everyone's all-time title on the results screen.
+    const kind = isRace(g) ? 'race' : 'quiz';
     if (g.result && rankedRound.get(g.id) !== g.result.id) {
       rankedRound.set(g.id, g.result.id);
-      g.promoted = rankings.applyQuiz(g.result) || {};
+      g.promoted = rankings.applyParty(kind, g.result) || {};
       g.counted = g.result.standings.length >= 2;
     }
     let badges = null;
-    if (g.phase === 'final' && g.result) {
+    if ((g.phase === 'final' || g.phase === 'results') && g.result) {
       badges = {};
-      for (const st of g.result.standings) badges[g.pub(st.id)] = { ...rankings.quizBadge(st.id), promoted: (g.promoted || {})[st.id] || null };
+      for (const st of g.result.standings) badges[g.pub(st.id)] = { ...rankings.partyBadge(kind, st.id), promoted: (g.promoted || {})[st.id] || null };
     }
     for (const sid of room) {
       const sock = io.sockets.sockets.get(sid);
@@ -121,6 +126,14 @@ function broadcast(g) {
 
 // Run due timers (turn clocks, dealing, dealer draws, pauses) for every table.
 setInterval(() => { for (const g of games.values()) if (g.tick()) broadcast(g); }, 200);
+// Stream racers' positions while a race runs (volatile: a dropped update is simply replaced by the next).
+setInterval(() => {
+  for (const g of games.values()) {
+    if (!isRace(g) || (g.phase !== 'race' && g.phase !== 'countdown')) continue;
+    if (g.tick()) broadcast(g);
+    io.to(g.id).volatile.emit('race:pos', { t: g.clock(), p: g.positions() });
+  }
+}, 100);
 
 io.on('connection', socket => {
   let game = null;
@@ -128,7 +141,8 @@ io.on('connection', socket => {
   // Apply a change, run anything now due, and push the new state to the table.
   const run = fn => {
     if (!game) return;
-    const err = fn(game);
+    let err;
+    try { err = fn(game); } catch (e) { console.error('handler error:', e.message); err = 'Something went wrong'; }
     if (err) socket.emit('toast', err);
     game.tick();
     broadcast(game);
@@ -147,6 +161,7 @@ io.on('connection', socket => {
 
   socket.on('setName', name => run(g => {
     if (isQuiz(g)) return g.rename(pid(), cleanName(name));
+    if (isRace(g)) { const p = g.players[pid()]; if (p) { p.name = cleanName(name); if (g.ledger[p.id]) g.ledger[p.id].name = p.name; } return null; }
     const p = g.players[pid()];
     if (p) { p.name = cleanName(name); if (g.ledger[p.id]) g.ledger[p.id].name = p.name; }
   }));
@@ -164,8 +179,19 @@ io.on('connection', socket => {
   socket.on('bet', amount => run(g => (isBank(g) ? g.bet(pid(), amount) : null)));
   socket.on('ready', () => run(g => (isBank(g) ? g.setReady(pid()) : null)));
 
-  // quiz
-  socket.on('quiz:answer', a => run(g => (isQuiz(g) ? g.answer(pid(), a) : null)));
+  // derby dash
+  let lastReport = 0;
+  socket.on('race:state', st => {
+    if (!game || !isRace(game) || Date.now() - lastReport < 40) return;
+    lastReport = Date.now();
+    if (game.report(pid(), st || {}) === 'finished') { game.tick(); broadcast(game); }
+  });
+  socket.on('race:pickup', idx => { if (game && isRace(game) && game.pickup(pid(), idx) === 'item') broadcast(game); });
+  socket.on('race:use', () => run(g => (isRace(g) ? g.use(pid()) : null)));
+  socket.on('race:hit', () => { if (game && isRace(game)) { game.hit(pid()); broadcast(game); } });
+  socket.on('race:look', look => run(g => (isRace(g) ? g.setLook(pid(), look) : null)));
+
+  // quiz.on('quiz:answer', a => run(g => (isQuiz(g) ? g.answer(pid(), a) : null)));
   socket.on('quiz:save', data => run(host(g => (isQuiz(g) ? g.save(data) : null))));
   socket.on('quiz:next', () => run(host(g => { if (isQuiz(g)) g.next(); })));
   socket.on('quiz:end', () => run(host(g => { if (isQuiz(g)) g.end(); })));
@@ -177,7 +203,7 @@ io.on('connection', socket => {
   });
 
   socket.on('chat', msg => {
-    if (!game || isQuiz(game) || typeof msg !== 'string' || !msg.trim()) return;
+    if (!game || isQuiz(game) || isRace(game) || typeof msg !== 'string' || !msg.trim()) return;
     const p = game.players[pid()];
     game.addChat(p ? p.name : '?', msg.trim());
     io.to(game.id).emit('bubble', { playerId: pid(), msg: msg.trim().slice(0, 80) });
@@ -189,14 +215,14 @@ io.on('connection', socket => {
   socket.on('react', emoji => {
     if (!game || !REACTIONS.includes(emoji) || Date.now() - lastReact < 600) return;
     lastReact = Date.now();
-    io.to(game.id).emit('react', { playerId: pid(), emoji });
+    io.to(game.id).emit('react', { playerId: game.pub ? game.pub(pid()) : pid(), emoji });
   });
 
   // ----- host controls -----
   socket.on('host:start', () => run(host(g => g.start())));
-  socket.on('host:pause', () => run(host(g => { g.pause(); })));
+  socket.on('host:pause', () => run(host(g => { if (g.pause) g.pause(); })));
   socket.on('host:settings', (o = {}) => run(host(g => {
-    if (isQuiz(g)) return null;
+    if (isQuiz(g) || isRace(g)) return null;
     if (o.dealer === 'raprap' || o.dealer === 'lyra') {
       if (g.settings.dealer !== o.dealer) { g.settings.dealer = o.dealer; g.say(o.dealer === 'raprap' ? 'Raprap here. Let’s play!' : 'Hi, I’m Lyra. Let’s play!'); }
     }
@@ -213,11 +239,12 @@ io.on('connection', socket => {
     }
   })));
   socket.on('host:kick', seat => run(host(g => {
-    if (isQuiz(g)) return g.kick(String(seat));
+    if (isQuiz(g) || isRace(g)) return g.kick(String(seat));
     const id = g.seats[toInt(seat)];
     return id ? g.stand(id) : null;
   })));
   socket.on('host:adjust', ({ seat, stack } = {}) => run(host(g => {
+    if (isQuiz(g) || isRace(g)) return null;
     const id = g.seats[toInt(seat)];
     const p = id && g.players[id];
     const n = toInt(stack);

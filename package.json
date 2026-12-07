@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node test/engine.test.js && node test/bank.test.js && node test/quiz.test.js",
+    "test": "node test/engine.test.js && node test/bank.test.js && node test/quiz.test.js && node test/race.test.js",
     "start": "node server.js"
   },
   "keywords": [],

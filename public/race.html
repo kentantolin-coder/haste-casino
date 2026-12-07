@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Derby Dash · Haste Casino</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%23e9b44c' d='M13 2 4 14h6l-1 8 9-12h-6z'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;900&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="quiz-page race-page">
+  <div class="bg-glow"></div>
+  <header class="topbar qz-top">
+    <a class="logo" href="/"><svg viewBox="0 0 24 24" class="bolt"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg><span>HASTE<em>CASINO</em></span></a>
+    <div class="pill stakes">Derby Dash</div>
+    <div class="pill dim" id="rcRace"></div>
+    <div class="pill dim" id="rcCount"></div>
+    <div class="top-actions">
+      <a class="btn ghost" href="/leaderboard#race" target="_blank">🏆 <span>Ranks</span></a>
+      <button class="btn ghost" id="copyLink">🔗 <span>Invite</span></button>
+      <button class="btn ghost" id="soundBtn">🔊</button>
+    </div>
+  </header>
+
+  <main class="rc-main">
+    <div class="rc-arena" id="arena">
+      <canvas id="cv"></canvas>
+      <div class="rc-hud hidden" id="hud">
+        <div class="rc-prog" id="prog"><div class="rc-flag">🏁</div></div>
+        <div class="rc-place" id="place"></div>
+        <div class="rc-timer" id="timer"></div>
+        <div class="rc-fx" id="fxBadges"></div>
+      </div>
+      <div class="rc-count hidden" id="countdown"></div>
+      <div class="rc-banner hidden" id="banner"></div>
+    </div>
+    <div class="rc-controls hidden" id="controls">
+      <button class="rc-btn run" id="runBtn"><b>RUN</b><small>tap fast!</small></button>
+      <button class="rc-btn item" id="itemBtn"><span id="itemIcon">·</span><small>item</small></button>
+      <button class="rc-btn jump" id="jumpBtn"><b>JUMP</b><small>hurdles</small></button>
+    </div>
+    <p class="rc-keys hidden" id="keys">Keyboard: tap <kbd>→</kbd> or <kbd>D</kbd> fast to run · <kbd>Space</kbd> or <kbd>↑</kbd> to jump · <kbd>E</kbd> to use a power-up</p>
+    <section class="rc-panel" id="panel"></section>
+  </main>
+
+  <div class="toast hidden" id="toast"></div>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/race.js"></script>
+</body>
+</html>

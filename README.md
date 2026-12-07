@@ -11,6 +11,8 @@ Play chips only. There is no real money anywhere in the app.
 - **Quiz Battle**: the host writes the questions (multiple choice, true/false or type-the-answer) and can add pictures.
   Up to 30 players answer on their phones. Faster correct answers score more, streaks add a bonus, and the game
   shows a leaderboard after each question and a podium at the end.
+- **Derby Dash**: a side-scrolling horse or dog race for up to 30 players. Everyone steers their own runner:
+  tap to gallop, jump the hurdles and rocks, and grab gems for power-ups.
 
 ## Quiz tips
 - Create a Quiz Battle table, then build the quiz on the next screen while friends join with the invite link.
@@ -23,6 +25,16 @@ Play chips only. There is no real money anywhere in the app.
 - Wins and podiums go into the Quiz Hall of Fame (`/leaderboard#quiz`) and earn titles from Novice to Grand Oracle.
   Only quizzes with 2 or more players count.
 - Quizzes live in server memory and your browser keeps a copy. Use **Export** to save a quiz as a file and **Import** to load it into a new table.
+
+## Derby Dash
+- **Run**: tap the RUN button fast, or tap → / D. Every tap adds speed, and you slow down when you stop.
+- **Jump**: the JUMP button, Space, ↑ or W. Hurdles and rocks make you stumble; mud slows you down.
+- **Power-ups**: gems give you one item at a time. Use it with the item button, E or Shift.
+  ⚡ Boost (top speed), 🛡️ Shield (ignores one crash or storm), 🪽 Wings (float, and double jump),
+  🌩️ Storm (slows everyone ahead of you). Runners further back get better items.
+- Each player picks horse or dog and a colour. The host starts each race (button or Enter).
+- The race ends when everyone crosses, 20 seconds after the winner finishes, or after 2½ minutes.
+- Wins and podiums go into the Derby Hall of Fame (`/leaderboard#race`), with titles from Rookie to Legend of the Track.
 
 ## Dealers and ranks
 - The host picks the dealer: **Lyra** or **Raprap**. The dealer announces each round in a speech bubble.
