@@ -1132,3 +1132,21 @@ form.qz-answers.typed .btn { padding: 0 24px; font-size: 17px; }
   .rc-hero { grid-template-columns: 32px 1fr; padding: 6px 8px; } .rc-hero .ic { font-size: 26px; }
   .rc-places { grid-template-columns: repeat(3, 1fr); }
 }
+
+/* ===== HERO DASH: drawn portraits, speed meter ===== */
+.rc-pt { width: 26px; height: 26px; border-radius: 50%; vertical-align: middle; box-shadow: 0 0 0 1.5px #000a, 0 2px 4px #0008; object-fit: cover; }
+.rc-pt.chip { width: 22px; height: 22px; margin-right: 2px; }
+.rc-pt.big { width: 44px; height: 44px; }
+.rc-pt.huge { width: 110px; height: 110px; box-shadow: 0 0 0 3px var(--bolt), 0 0 30px #e9b44c66; }
+.rc-pt.card { width: 44px; height: 44px; border-radius: 12px; }
+.rc-champ-pt { margin: 6px 0 2px; animation: qzPop .6s both; }
+.qz-pod .who .av.rc-pt { width: 56px; height: 56px; padding: 0; }
+.rc-hero { grid-template-columns: 48px 1fr; }
+.rc-hero .ic { filter: none; }
+.rc-inter h2 .rc-pt { margin-right: 6px; }
+.rc-speed { position: absolute; left: 16px; top: 76px; width: 130px; height: 14px; border-radius: 99px; background: #000a; border: 1px solid #ffffff2a; overflow: hidden; }
+.rc-speed i { position: absolute; inset: 0; transform-origin: left; transform: scaleX(var(--p, 0)); background: linear-gradient(90deg, #2fae6a, #e9b44c 70%, #ff6a3a); transition: transform .08s linear; }
+.rc-speed span { position: absolute; left: 8px; top: 0; z-index: 1; font-size: 9px; line-height: 14px; font-weight: 800; letter-spacing: 1.5px; color: #fffd; text-shadow: 0 1px 2px #000; }
+.rc-speed.hot { box-shadow: 0 0 12px #ff8a3a88; border-color: #ffb07a; }
+.rc-fx { top: 100px; }
+@media (max-width: 640px) { .rc-speed { top: 66px; width: 100px; } .rc-fx { top: 88px; } .rc-hero { grid-template-columns: 38px 1fr; } .rc-pt.card { width: 36px; height: 36px; } }

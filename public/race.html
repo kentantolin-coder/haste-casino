@@ -30,22 +30,24 @@
         <div class="rc-prog" id="prog"><div class="rc-flag">🏁</div></div>
         <div class="rc-place" id="place"></div>
         <div class="rc-timer" id="timer"></div>
+        <div class="rc-speed" id="speed"><span>SPEED</span><i></i></div>
         <div class="rc-fx" id="fxBadges"></div>
       </div>
       <div class="rc-count hidden" id="countdown"></div>
       <div class="rc-banner hidden" id="banner"></div>
     </div>
     <div class="rc-controls hidden" id="controls">
-      <button class="rc-btn run" id="runBtn"><b>RUN</b><small>tap fast!</small></button>
+      <button class="rc-btn run" id="runBtn"><b>RUN</b><small>tap fast</small></button>
       <button class="rc-btn item" id="itemBtn"><span id="itemIcon">·</span><small>item</small></button>
-      <button class="rc-btn jump" id="jumpBtn"><b>JUMP</b><small>obstacles</small></button>
+      <button class="rc-btn jump" id="jumpBtn"><b>JUMP</b><small>hold = higher</small></button>
     </div>
-    <p class="rc-keys hidden" id="keys">Keyboard: tap <kbd>→</kbd> or <kbd>D</kbd> fast to run · <kbd>Space</kbd> or <kbd>↑</kbd> to jump · <kbd>E</kbd> to use a power-up</p>
+    <p class="rc-keys hidden" id="keys">Keyboard: tap <kbd>→</kbd> or <kbd>D</kbd> fast to run · <kbd>Space</kbd> or <kbd>↑</kbd> to jump (hold for higher) · <kbd>E</kbd> to use a power-up</p>
     <section class="rc-panel" id="panel"></section>
   </main>
 
   <div class="toast hidden" id="toast"></div>
 <script src="/socket.io/socket.io.js"></script>
+<script src="/hero-art.js"></script>
 <script src="/race.js"></script>
 </body>
 </html>

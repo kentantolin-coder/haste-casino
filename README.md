@@ -28,11 +28,13 @@ Play chips only. There is no real money anywhere in the app.
 
 ## Hero Dash
 - **Run**: tap the RUN button fast, or tap → / D. Every tap adds speed, and you slow down when you stop.
-- **Jump**: the JUMP button, Space, ↑ or W. Barricades and boulders stun you; mud, swamp, lava and snow slow you down.
+- **Jump**: the JUMP button, Space, ↑ or W. Hold it to jump higher, tap it for a short hop. A press just before you land
+  still counts. Barricades and boulders stun you; mud, swamp, lava and snow slow you down.
+- **Perfect**: clear a barricade or boulder by a hair for a burst of speed. Clean runs build a streak.
 - **Power-ups**: runes give you one item at a time. Use it with the item button, E or Shift.
   ⚡ Boost, 🛡️ Shield (ignores one crash or storm), 🪽 Wings (float, and double jump), 🌩️ Storm (slows everyone ahead).
   Runners further back get better items.
-- **Heroes** (all original), each with one perk: Grove Ranger (jumps higher), Veil Assassin (shorter stuns),
+- **Heroes** (all original, drawn and animated in the browser: run cycle, jumps, stuns, capes), each with one perk: Grove Ranger (jumps higher), Veil Assassin (shorter stuns),
   Arcane Sage (power-ups last longer), Stonehide Brute (barely slowed by mud), Blood Count (immune to storms),
   Storm Djinn (storms last twice as long), Swift Duelist (more speed per tap), Coral Siren (speed fades slower),
   Dawn Paladin (starts with a shield), Grave Revenant (starts holding a power-up).

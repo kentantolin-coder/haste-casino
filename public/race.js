@@ -7,6 +7,8 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&a
 const ord = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
 const secs = ms => (ms / 1000).toFixed(2) + 's';
 const HI = h => S?.heroes?.[h]?.icon || '🧝';
+// Drawn hero portrait as an <img>.
+const PT = (hero, color, cls = 'rc-pt') => `<img class="${cls}" src="${HeroArt.portrait(hero || 'ranger', color || '#e9b44c')}" alt="">`;
 const HN = h => S?.heroes?.[h]?.name || 'Hero';
 const OB = { hurdle: { w: 20, h: 46 }, rock: { w: 34, h: 26 }, mud: { w: 84, h: 7 } };
 
@@ -25,8 +27,27 @@ function tone(freq, dur = 0.1, type = 'sine', vol = 0.1, delay = 0) {
     o.connect(g).connect(actx.destination); o.start(t); o.stop(t + dur + 0.05);
   } catch {}
 }
+// Filtered noise for footsteps, landings, wind and crowds.
+let noiseBuf = null;
+function noise(dur, { type = 'lowpass', freq = 800, q = 0.7, vol = 0.1, attack = 0.005, delay = 0, sweep = null } = {}) {
+  if (muted) return null;
+  try {
+    actx ||= new (window.AudioContext || window.webkitAudioContext)();
+    if (!noiseBuf) { noiseBuf = actx.createBuffer(1, actx.sampleRate * 2, actx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    const t = actx.currentTime + delay, src = actx.createBufferSource(), f = actx.createBiquadFilter(), g = actx.createGain();
+    src.buffer = noiseBuf; src.loop = dur > 1.9; f.type = type; f.frequency.setValueAtTime(freq, t); f.Q.value = q;
+    if (sweep) f.frequency.exponentialRampToValueAtTime(sweep, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f).connect(g).connect(actx.destination); src.start(t, Math.random()); src.stop(t + dur + 0.05);
+    return src;
+  } catch { return null; }
+}
 const sfx = {
-  step: () => tone(90 + Math.random() * 30, 0.05, 'triangle', 0.05),
+  step: () => noise(0.07, { freq: 260 + Math.random() * 120, vol: 0.09 }),
+  land: () => { noise(0.16, { freq: 180, vol: 0.18 }); tone(70, 0.12, 'sine', 0.08); },
+  perfect: () => { tone(1320, 0.09, 'triangle', 0.07); tone(1980, 0.16, 'triangle', 0.06, 0.06); noise(0.25, { type: 'highpass', freq: 5000, vol: 0.03 }); },
+  cheer: (v = 1) => { noise(1.6, { type: 'bandpass', freq: 1200, q: 0.6, vol: 0.06 * v, attack: 0.25 }); noise(1.2, { type: 'bandpass', freq: 2400, q: 1.2, vol: 0.03 * v, attack: 0.2, delay: 0.1 }); },
+  whoosh: () => noise(0.35, { type: 'bandpass', freq: 600, q: 1, vol: 0.06, attack: 0.08, sweep: 2400 }),
   jump: () => { tone(300, 0.12, 'square', 0.04); tone(600, 0.1, 'square', 0.03, 0.05); },
   hit: () => tone(80, 0.25, 'sawtooth', 0.1),
   gem: () => [880, 1320, 1760].forEach((f, i) => tone(f, 0.1, 'triangle', 0.08, i * 0.05)),
@@ -35,7 +56,20 @@ const sfx = {
   finish: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.2, 'triangle', 0.1, i * 0.1)),
   storm: () => { tone(60, 0.6, 'sawtooth', 0.12); tone(1200, 0.08, 'square', 0.05, 0.05); },
 };
-$('soundBtn').onclick = () => { muted = !muted; localStorage.hasteMuted = muted ? '1' : '0'; $('soundBtn').textContent = muted ? '🔇' : '🔊'; };
+$('soundBtn').onclick = () => { muted = !muted; localStorage.hasteMuted = muted ? '1' : '0'; $('soundBtn').textContent = muted ? '🔇' : '🔊'; ambient(muted ? null : ambPlace); };
+// Background sound for each place, a few seconds of noise repeated every 2s with slight variation.
+let ambPlace = null, ambTimer = null;
+function ambient(place) {
+  ambPlace = place; clearInterval(ambTimer); ambTimer = null;
+  if (!place || muted) return;
+  const play = () => {
+    if (place === 'frost') noise(2.4, { type: 'bandpass', freq: 400 + Math.random() * 500, q: 2, vol: 0.025, attack: 0.8, sweep: 300 + Math.random() * 700 });
+    else if (place === 'ember') { noise(2.4, { freq: 90, vol: 0.05, attack: 0.6 }); if (Math.random() < 0.4) noise(0.3, { type: 'highpass', freq: 3000, vol: 0.02, delay: Math.random() }); }
+    else if (place === 'jungle') { noise(2.4, { type: 'highpass', freq: 4000, vol: 0.008, attack: 0.8 }); for (let i = 0; i < 2; i++) if (Math.random() < 0.6) { const f = 1800 + Math.random() * 1600, d = Math.random() * 1.5; tone(f, 0.06, 'sine', 0.02, d); tone(f * 1.25, 0.08, 'sine', 0.02, d + 0.08); } }
+    else noise(2.4, { type: 'bandpass', freq: 700, q: 0.5, vol: 0.02, attack: 0.8 }); // crowd murmur
+  };
+  play(); ambTimer = setInterval(play, 2000);
+}
 $('soundBtn').textContent = muted ? '🔇' : '🔊';
 
 function toast(msg) {
@@ -106,8 +140,9 @@ function enterPhase(v, prev) {
   $('keys').classList.toggle('hidden', !racing);
   document.body.classList.toggle('rc-racing', racing);
   $('banner').classList.add('hidden');
+  ambient((v.phase === 'race' || v.phase === 'countdown') && v.track ? v.track.place : null);
   if (v.phase === 'countdown') {
-    resetMe(v); others.clear();
+    resetMe(v); others.clear(); anims.clear();
     const pl = v.places[v.track.place];
     setTimeout(() => flash(`${pl.icon} ${pl.name} · ${v.courses[v.series.course].name} · Race ${v.series.race}/${v.series.rounds}`), 50);
   }
@@ -117,10 +152,11 @@ function enterPhase(v, prev) {
 }
 
 // ---------- my runner (local physics) ----------
-const me = { x: 0, y: 0, vy: 0, speed: 0, air: 0, stumble: 0, mud: 0, hitSet: new Set(), got: new Set(), finished: false, step: 0, started: false, lastSend: 0, absorbed: 0 };
+const me = { x: 0, y: 0, vy: 0, speed: 0, air: 0, stumble: 0, mud: 0, hitSet: new Set(), got: new Set(), cleared: new Set(), finished: false, step: 0, started: false, lastSend: 0, absorbed: 0, jumpBuf: 0, holding: false, land: 0, acc: 0, streak: 0 };
 function resetMe(v) {
   Object.assign(me, { x: v.phase === 'race' ? v.me.x || 0 : 0, y: 0, vy: 0, speed: 0, air: 0, stumble: 0, mud: 0, finished: v.me.finish != null, step: 0, started: false, lastSend: 0, absorbed: 0 });
-  me.hitSet = new Set(); me.got = new Set(v.me.got || []);
+  me.hitSet = new Set(); me.cleared = new Set(); me.got = new Set(v.me.got || []); me.jumpBuf = 0; me.land = 0; me.acc = 0; me.streak = 0; finalShown = false; lastPlace = 0;
+  cam.x = null;
 }
 const fxOn = (who, k) => (who?.effects?.[k] || 0) > serverNow();
 // Shared physics plus your hero's perk.
@@ -129,20 +165,35 @@ function tapRun() {
   if (!canMove()) return;
   const P = phys();
   me.speed = Math.min(P.max, Math.max(me.speed, P.base) + P.tap);
-  if (Math.random() < 0.5) sfx.step();
 }
+// Jump input is buffered: pressing a moment before landing still jumps. Holding the button jumps higher.
 function jump() {
   if (!canMove()) return;
-  const P = phys();
-  if (me.y <= 0.5) { me.vy = P.jumpV; me.air = 0; sfx.jump(); }
-  else if (fxOn(S.me, 'wings') && me.air < 1) { me.vy = P.jumpV * 0.9; me.air++; sfx.jump(); }
+  me.holding = true;
+  if (me.y > 0.5 && fxOn(S.me, 'wings') && me.air < 1) { me.vy = phys().jumpV * 0.9; me.air++; sfx.jump(); burst(me.x - 8, me.y + 10, '#ffffffaa', 6); return; }
+  me.jumpBuf = performance.now() + 130;
+}
+function jumpRelease() { me.holding = false; }
+function tryJump(P) {
+  if (me.jumpBuf < performance.now() || me.y > 0.5) return;
+  me.jumpBuf = 0; me.vy = P.jumpV; me.air = 0; sfx.jump();
+  for (let i = 0; i < 6; i++) particles.push({ x: me.x - 6 + Math.random() * 12, y: 1, vx: -40 - Math.random() * 80, vy: 30 + Math.random() * 60, life: 0.35, color: dustColor(), r: 2.5 });
 }
 function useItem() { if (canMove() && S.me.item) { socket.emit('race:use'); sfx.item(); } }
 const canMove = () => S && S.phase === 'race' && S.me.racing && !me.finished;
 
+// Fixed 120 Hz steps, so jumps and collisions behave the same on every screen.
+const STEP = 1 / 120;
 function physics(dt) {
+  me.acc = Math.min(me.acc + dt, 0.1);
+  while (me.acc >= STEP && !me.finished) { me.acc -= STEP; stepPhysics(STEP); }
+  me.land = Math.max(0, me.land - dt * 6);
+  if (performance.now() - me.lastSend > 80) send();
+}
+function stepPhysics(dt) {
   const P = phys(), now = serverNow(), t = performance.now();
   me.started = true;
+  tryJump(P);
   // Speed drifts back to the base pace; tapping pushes it up.
   if (me.speed > P.base) me.speed = Math.max(P.base, me.speed - P.decay * dt);
   else me.speed = Math.min(P.base, me.speed + P.base * 1.6 * dt);
@@ -153,11 +204,19 @@ function physics(dt) {
   if (t < me.stumble) v = 45;
   me.v = v;
   me.x += v * dt;
-  const g = P.gravity * (fxOn(S.me, 'wings') ? P.wingsGravity : 1);
+  // Let go of jump early and you come down sooner (a short hop still clears a barricade).
+  const g = P.gravity * (fxOn(S.me, 'wings') ? P.wingsGravity : 1) * (me.vy > 0 && !me.holding ? 1.6 : 1);
+  const wasAir = me.y > 0;
   me.vy -= g * dt;
   me.y = Math.max(0, me.y + me.vy * dt);
-  if (me.y === 0) { me.vy = 0; me.air = 0; }
-  me.step += v * dt * 0.055;
+  if (me.y === 0) {
+    if (wasAir) { me.land = 1; sfx.land(); for (let i = 0; i < 10; i++) particles.push({ x: me.x + (Math.random() - 0.5) * 20, y: 1, vx: (Math.random() - 0.5) * 160, vy: 20 + Math.random() * 70, life: 0.45, color: dustColor(), r: 3 }); }
+    me.vy = 0; me.air = 0;
+  }
+  // footsteps land twice per stride
+  const before = Math.floor(me.step / Math.PI);
+  me.step += v * dt * 0.06;
+  if (me.y === 0 && Math.floor(me.step / Math.PI) !== before) { sfx.step(); particles.push({ x: me.x - 4, y: 1, vx: -50 - Math.random() * 50, vy: 20 + Math.random() * 40, life: 0.35, color: dustColor(), r: 2.2 }); }
   // Obstacles
   for (let i = 0; i < S.track.obstacles.length; i++) {
     const o = S.track.obstacles[i], d = OB[o.type];
@@ -167,8 +226,20 @@ function physics(dt) {
       if (fxOn(S.me, 'shield') && me.absorbed < now - 300) { me.absorbed = now; socket.emit('race:hit'); burst(me.x, 30, '#7fd8ff', 14); sfx.gem(); continue; }
       socket.emit('race:hit');
       if (o.type === 'mud') { me.mud = t + P.mudMs; splash(me.x); }
-      else { me.stumble = t + P.stumbleMs; me.speed = P.base * 0.6; shake = 0.35; sfx.hit(); burst(me.x, 40, '#ffe2a0', 10); }
+      else { me.stumble = t + P.stumbleMs; me.speed = P.base * 0.6; shake = 0.45; sfx.hit(); burst(me.x, 40, '#ffe2a0', 12); popup(me.x, 80, 'Ouch!', '#ff9a8a'); }
     }
+  }
+  // Clearing a barricade or boulder by a hair is a Perfect: a little burst of speed.
+  for (let i = 0; i < S.track.obstacles.length; i++) {
+    const o = S.track.obstacles[i], d = OB[o.type];
+    if (me.cleared.has(i) || me.x < o.x + d.w / 2 + 16) continue;
+    me.cleared.add(i);
+    if (me.hitSet.has(i)) { me.streak = 0; continue; }
+    if (o.type === 'mud') continue;
+    me.streak++;
+    const margin = me.y - d.h;
+    if (me.y > 0 && margin < 26) { me.speed = Math.min(P.max, me.speed + 28); popup(me.x, 90, me.streak > 2 ? `Perfect ×${me.streak}` : 'Perfect!', '#ffe08a'); sfx.perfect(); }
+    else if (me.streak > 2 && me.streak % 3 === 0) popup(me.x, 90, `${me.streak} clean!`, '#bff0ff');
   }
   // Gems
   for (let i = 0; i < S.track.gems.length; i++) {
@@ -176,8 +247,7 @@ function physics(dt) {
     if (me.got.has(i) || Math.abs(gm.x - me.x) > 34 || Math.abs(me.y + 24 - gm.y) > 44) continue;
     me.got.add(i); socket.emit('race:pickup', i); sfx.gem(); burst(gm.x, gm.y, '#b57bff', 16);
   }
-  if (me.x >= S.track.length && !me.finished) { me.finished = true; send(true); sfx.finish(); }
-  if (t - me.lastSend > 80) send();
+  if (me.x >= S.track.length && !me.finished) { me.finished = true; send(true); sfx.finish(); sfx.cheer(1.2); }
 }
 function send(force) {
   me.lastSend = performance.now();
@@ -383,8 +453,8 @@ function drawObstacle(o, x, rY, T) {
 
 function drawWorld(camX, t) {
   const T = theme();
-  const gY = H - 70 * K; // top of the ground
-  const rY = gY + 44 * K; // where runners' feet touch
+  const gY = H - 96 * K; // top of the ground
+  const rY = gY + 66 * K; // where runners' feet touch (the band above it holds the depth lanes)
   const sx = wx => (wx - camX) * K;
   const sky = ctx.createLinearGradient(0, 0, 0, gY);
   sky.addColorStop(0, T.sky[0]); sky.addColorStop(0.55, T.sky[1]); sky.addColorStop(1, T.sky[2]);
@@ -392,6 +462,9 @@ function drawWorld(camX, t) {
   const [oc, ox, oy, orad] = T.orb;
   ctx.fillStyle = oc; ctx.globalAlpha = 0.9; ctx.beginPath(); ctx.arc(W * ox, gY * oy, orad * K, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
   drawHills(camX, gY, t, T);
+  const fog = ctx.createLinearGradient(0, gY - 90 * K, 0, gY);
+  fog.addColorStop(0, T.sky[2] + '00'); fog.addColorStop(1, T.sky[2] + '66');
+  ctx.fillStyle = fog; ctx.fillRect(0, gY - 90 * K, W, 90 * K);
   drawSide(camX, gY, t, T);
   drawTowers(camX, gY, t, T);
   const gr = ctx.createLinearGradient(0, gY, 0, H);
@@ -425,95 +498,189 @@ function drawWorld(camX, t) {
   return rY;
 }
 
+// Animation state for everyone else, worked out from their position stream.
+const anims = new Map();
+function animFor(tag, s, dt) {
+  const a = anims.get(tag) || { phase: Math.random() * 6, x: s.x, y: s.y, v: 150, land: 0 };
+  const vx = dt > 0 ? (s.x - a.x) / dt : a.v;
+  a.v += (Math.max(0, Math.min(500, vx)) - a.v) * Math.min(1, dt * 6);
+  if (a.y > 0.5 && s.y <= 0.5) a.land = 1;
+  a.air = s.y > 0.5 ? (s.y > a.y ? -1 : 1) : 0;
+  a.land = Math.max(0, a.land - dt * 6);
+  a.phase += a.v * dt * 0.06;
+  a.x = s.x; a.y = s.y;
+  anims.set(tag, a);
+  return a;
+}
+const spd01 = v => Math.max(0, Math.min(1, (v - 90) / 230));
+
 function drawRunner(x, y, gY, p, opts) {
-  const { alpha = 1, scale = 1, step = 0, label = null, lane = 0, f = 0, fx = {}, isMe = false } = opts;
-  const sz = 46 * K * scale;
-  const bx = x, by = gY - lane * K - y * K;
+  const { alpha = 1, scale = 1, label = null, lane = 0, fx = {}, isMe = false, anim = {} } = opts;
+  const k = K * 0.98 * scale, sz = 60 * k;
+  const by = gY - lane * K - y * K, ground = gY - lane * K;
+  const now = serverNow(), tt = performance.now() / 1000;
   ctx.globalAlpha = alpha;
-  // shadow
-  ctx.fillStyle = '#0006'; ctx.beginPath(); ctx.ellipse(bx, gY - lane * K + 2, sz * 0.42 * Math.max(0.4, 1 - y / 200), 5 * K, 0, 0, 7); ctx.fill();
-  ctx.strokeStyle = p.color; ctx.lineWidth = 2.5 * K * scale; ctx.globalAlpha = alpha * 0.8;
-  ctx.beginPath(); ctx.ellipse(bx, gY - lane * K + 2, sz * 0.36, 4.5 * K, 0, 0, 7); ctx.stroke(); ctx.globalAlpha = alpha;
-  const bob = y > 0 ? 0 : -Math.abs(Math.sin(step)) * 6 * K * scale;
-  const tilt = f & 2 ? Math.sin(performance.now() / 50) * 0.3 : y > 0 ? -0.15 : Math.sin(step * 2) * 0.05;
-  ctx.save(); ctx.translate(bx, by + bob); ctx.rotate(tilt);
-  // team colour: a glowing ring at the feet and a pennant on the back
-  ctx.fillStyle = p.color; ctx.strokeStyle = '#000a'; ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.moveTo(-sz * 0.28, -sz * 0.78); ctx.lineTo(-sz * 0.28, -sz * 0.35); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(-sz * 0.28, -sz * 0.78); ctx.lineTo(-sz * 0.58, -sz * 0.7 + Math.sin(step * 2) * 3 * K); ctx.lineTo(-sz * 0.28, -sz * 0.6); ctx.fill(); ctx.stroke();
-  ctx.font = `${sz}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",serif`; ctx.textAlign = 'center';
-  ctx.fillText(HI(p.hero), 0, 0);
+  // soft shadow that shrinks as you rise
+  const sh = Math.max(0.35, 1 - y / 180);
+  ctx.fillStyle = `rgba(0,0,0,${0.35 * sh})`; ctx.beginPath(); ctx.ellipse(x, ground + 2, 18 * k * sh, 4.5 * k, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = p.color; ctx.globalAlpha = alpha * (isMe ? 0.9 : 0.5); ctx.lineWidth = 2 * k;
+  ctx.beginPath(); ctx.ellipse(x, ground + 2, 15 * k, 3.6 * k, 0, 0, 7); ctx.stroke(); ctx.globalAlpha = alpha;
+  // boost: golden afterimage streaks
+  if ((fx.boost || 0) > now) {
+    for (let i = 1; i <= 3; i++) { ctx.globalAlpha = alpha * (0.22 / i); ctx.save(); ctx.translate(x - i * 9 * k, by); ctx.scale(k, k); HeroArt.draw(ctx, p.hero, p.color, { ...anim, t: tt - i * 0.03 }); ctx.restore(); }
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 1.5 * k;
+    for (let i = 0; i < 4; i++) { const yy = by - sz * (0.2 + i * 0.18), l = (20 + Math.random() * 30) * k; ctx.beginPath(); ctx.moveTo(x - 14 * k, yy); ctx.lineTo(x - 14 * k - l, yy); ctx.stroke(); }
+  }
+  // wings: two feathered wings that flap
+  if ((fx.wings || 0) > now) {
+    const flap = Math.sin(tt * 18) * 0.5;
+    for (const side of [0.8, 1]) {
+      ctx.save(); ctx.translate(x - 4 * k, by - 42 * k); ctx.rotate(-0.4 - flap * side); ctx.globalAlpha = alpha * (side === 1 ? 0.95 : 0.6);
+      ctx.fillStyle = '#f4f8ff'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(-26 * k, -18 * k, -34 * k, -4 * k); ctx.quadraticCurveTo(-24 * k, 0, -28 * k, 6 * k); ctx.quadraticCurveTo(-16 * k, 4 * k, 0, 4 * k); ctx.fill();
+      ctx.strokeStyle = '#b8d4ff'; ctx.lineWidth = 1; ctx.stroke(); ctx.restore();
+    }
+    ctx.globalAlpha = alpha;
+  }
+  ctx.save(); ctx.translate(x, by); ctx.scale(k, k);
+  HeroArt.draw(ctx, p.hero, p.color, { ...anim, t: tt });
   ctx.restore();
-  // effects
-  const now = serverNow();
-  if ((fx.shield || 0) > now) { ctx.strokeStyle = '#7fd8ffcc'; ctx.lineWidth = 3; ctx.fillStyle = '#7fd8ff22'; ctx.beginPath(); ctx.arc(bx, by - sz * 0.35, sz * 0.62, 0, 7); ctx.fill(); ctx.stroke(); }
-  if ((fx.boost || 0) > now) { ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 2; for (let i = 0; i < 5; i++) { const yy = by - sz * (0.15 + i * 0.12); const l = 30 + Math.random() * 40; ctx.beginPath(); ctx.moveTo(bx - sz * 0.5, yy); ctx.lineTo(bx - sz * 0.5 - l * K, yy); ctx.stroke(); } }
-  if ((fx.wings || 0) > now) { ctx.font = `${sz * 0.5}px serif`; ctx.fillText('🪽', bx - sz * 0.05, by - sz * 0.65 + Math.sin(now / 80) * 3); }
-  if ((fx.slow || 0) > now) { ctx.font = `${sz * 0.55}px serif`; ctx.fillText('🌩️', bx, by - sz * 1.05); }
-  if (f & 2) { ctx.font = `${sz * 0.4}px serif`; ctx.fillText('💫', bx, by - sz * 0.95); }
+  // shield: shimmering bubble
+  if ((fx.shield || 0) > now) {
+    const r = 36 * k, cy = by - 28 * k, pulse = 1 + Math.sin(tt * 6) * 0.03;
+    const g = ctx.createRadialGradient(x, cy, r * 0.5, x, cy, r * pulse); g.addColorStop(0, '#7fd8ff00'); g.addColorStop(0.85, '#7fd8ff33'); g.addColorStop(1, '#bff0ffaa');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, cy, r * pulse, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#e8fbffaa'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, cy, r * pulse * 0.82, -2.4 + tt, -1.6 + tt); ctx.stroke();
+  }
+  // stormed: a small thundercloud with lightning
+  if ((fx.slow || 0) > now) {
+    const cy = by - 78 * k;
+    ctx.fillStyle = '#3a3f52'; for (const [dx, r] of [[-8, 8], [0, 11], [9, 8]]) { ctx.beginPath(); ctx.arc(x + dx * k, cy, r * k, 0, 7); ctx.fill(); }
+    if (Math.sin(tt * 23) > 0.3) { ctx.strokeStyle = '#fff27a'; ctx.lineWidth = 2 * k; ctx.beginPath(); ctx.moveTo(x, cy + 8 * k); ctx.lineTo(x - 4 * k, cy + 18 * k); ctx.lineTo(x + 2 * k, cy + 18 * k); ctx.lineTo(x - 3 * k, cy + 30 * k); ctx.stroke(); }
+  }
+  // stunned: orbiting stars
+  if (anim.stun) { ctx.fillStyle = '#ffe27a'; for (let i = 0; i < 3; i++) { const a = tt * 7 + i * 2.1; star(x + Math.cos(a) * 12 * k, by - 66 * k + Math.sin(a) * 4 * k, 3.4 * k); } }
   if (label) {
-    ctx.font = `800 ${(isMe ? 13 : 11) * K}px Inter`; ctx.textAlign = 'center';
-    const w = ctx.measureText(label).width + 10 * K;
-    ctx.fillStyle = isMe ? '#e9b44c' : '#000a'; ctx.beginPath(); ctx.roundRect(bx - w / 2, by - sz * 1.32, w, 16 * K, 8 * K); ctx.fill();
-    ctx.fillStyle = isMe ? '#1d1206' : '#fff'; ctx.fillText(label, bx, by - sz * 1.32 + 12 * K);
+    ctx.font = `800 ${(isMe ? 12.5 : 10.5) * K}px Inter`; ctx.textAlign = 'center';
+    const w = ctx.measureText(label).width + 12 * K, ly = by - 86 * k;
+    ctx.fillStyle = isMe ? '#e9b44c' : '#000000a0'; ctx.beginPath(); ctx.roundRect(x - w / 2, ly, w, 16 * K, 8 * K); ctx.fill();
+    if (!isMe) { ctx.fillStyle = p.color; ctx.fillRect(x - w / 2 + 6 * K, ly + 5 * K, 4 * K, 6 * K); }
+    ctx.fillStyle = isMe ? '#1d1206' : '#fff'; ctx.fillText(label, x + (isMe ? 0 : 3 * K), ly + 12 * K);
   }
   ctx.globalAlpha = 1;
 }
+function star(x, y, r) { ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, rr = i % 2 ? r * 0.45 : r; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } ctx.fill(); }
+
+// Floating text in the world ("Perfect!", "Ouch!").
+const popups = [];
+function popup(x, y, text, color) { popups.push({ x, y, text, color, life: 1.1 }); }
+const dustColor = () => ({ jungle: '#8aa060', ember: '#5a3a30', frost: '#ffffff', sunfall: '#c8a070' }[S?.track?.place] || '#c8a070');
+
+// Foreground: scenery that passes in front of the track, faster than the ground, for depth.
+function drawForeground(camX, t) {
+  const T = theme(), par = 1.35, base = H + 4 * K;
+  ctx.save(); ctx.scale(1, 1); ctx.globalAlpha = 0.92;
+  const step = 120;
+  const off = camX * par;
+  for (let wx = Math.floor(off / step) * step - step; (wx - off) * K < W + 80; wx += step) {
+    const h = hash(wx * 0.37), x = (wx - off) * K + h * 60 * K;
+    if (h < 0.35) continue;
+    ctx.save(); ctx.translate(x, base);
+    if (T.side === 'jungle') { ctx.fillStyle = '#0b2414'; for (let i = -3; i <= 3; i++) { ctx.save(); ctx.rotate(i * 0.36 + Math.sin(t * 2 + wx) * 0.05); ctx.beginPath(); ctx.ellipse(0, -13 * K, 4 * K, 15 * K, 0, 0, 7); ctx.fill(); ctx.restore(); } }
+    else if (T.side === 'ember') { ctx.fillStyle = '#0c0504'; ctx.beginPath(); ctx.moveTo(-26 * K, 10); ctx.lineTo(-14 * K, -16 * K * (0.6 + h)); ctx.lineTo(4 * K, -8 * K); ctx.lineTo(16 * K, -20 * K * h); ctx.lineTo(28 * K, 10); ctx.fill(); ctx.fillStyle = '#ff5a1a55'; ctx.fillRect(-2 * K, -8 * K, 2 * K, 10 * K); }
+    else if (T.side === 'frost') { ctx.fillStyle = '#dbe8f5'; ctx.beginPath(); ctx.ellipse(0, 4, 40 * K, 12 * K * h, 0, Math.PI, 0); ctx.fill(); ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(-8 * K, 2, 18 * K, 8 * K * h, 0, Math.PI, 0); ctx.fill(); }
+    else { ctx.strokeStyle = '#2a1a10'; ctx.lineWidth = 2 * K; for (let i = -5; i <= 5; i++) { ctx.beginPath(); ctx.moveTo(i * 3 * K, 6); ctx.quadraticCurveTo(i * 4 * K, -10 * K, i * 6 * K + Math.sin(t * 3 + wx + i) * 2 * K, -15 * K * (0.6 + hash(wx + i) * 0.6)); ctx.stroke(); } }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+let vignette = null, vigKey = '';
+function drawVignette() {
+  const key = W + 'x' + H;
+  if (vigKey !== key) {
+    vigKey = key;
+    vignette = ctx.createRadialGradient(W / 2, H * 0.55, Math.min(W, H) * 0.35, W / 2, H * 0.55, Math.max(W, H) * 0.75);
+    vignette.addColorStop(0, '#00000000'); vignette.addColorStop(1, '#00000080');
+  }
+  ctx.fillStyle = vignette; ctx.fillRect(0, 0, W, H);
+}
 
 let lastT = performance.now();
+const cam = { x: null };
 function frame(tms) {
   const dt = Math.min(0.05, (tms - lastT) / 1000); lastT = tms;
   if (!W) resize();
   const t = tms / 1000;
   ctx.save();
-  if (shake > 0) { ctx.translate((Math.random() - 0.5) * 10 * shake, (Math.random() - 0.5) * 10 * shake); shake = Math.max(0, shake - dt); }
+  if (shake > 0) { ctx.translate((Math.random() - 0.5) * 12 * shake, (Math.random() - 0.5) * 8 * shake); shake = Math.max(0, shake - dt * 1.5); }
   const live = S && (S.phase === 'race' || S.phase === 'countdown') && S.track;
   if (live && S.phase === 'race' && S.me?.racing && !me.finished) physics(dt);
+  else me.land = Math.max(0, me.land - dt * 6);
   // Keep telling the server we crossed the line until it has recorded it (a report can be dropped).
   if (live && S.phase === 'race' && S.me?.racing && me.finished && S.me.finish == null && performance.now() - me.lastSend > 150) send();
-  // Camera follows you, or the leader if you're watching.
-  let focusX = 0;
   const pos = new Map();
   if (live) for (const p of S.players) if (p.racing && p.id !== S.me?.id) { const s = sample(p.id); if (s) pos.set(p.id, s); }
+  // Camera: follows you (or the leader when watching), eases in, and looks ahead as you speed up.
+  let focusX = 0, lead = 0;
   if (live) {
-    if (S.me?.racing) focusX = me.x;
+    if (S.me?.racing) { focusX = me.x; lead = Math.max(0, (me.v || 0) - 150) * 0.35; }
     else focusX = Math.max(0, ...[...pos.values()].map(s => s.x));
   } else focusX = (t * 60) % 4000;
-  const camX = focusX - (W * 0.28) / K;
+  const target = focusX - (W * 0.3) / K + lead;
+  if (cam.x === null || !live || Math.abs(target - cam.x) > 900) cam.x = target;
+  else cam.x += (target - cam.x) * (1 - Math.exp(-dt * 7));
+  const camX = cam.x;
   const gY = drawWorld(camX, t);
+  const sx = wx => (wx - camX) * K;
   if (live) {
-    const sx = wx => (wx - camX) * K;
-    // others, back to front; a few depth lanes so a crowd of 30 stays readable
-    let idx = 0;
-    const list = S.players.filter(p => p.racing && p.id !== S.me?.id);
-    const near = list.map(p => [p, pos.get(p.id)]).filter(([, s]) => s).sort((a, b) => Math.abs(a[1].x - focusX) - Math.abs(b[1].x - focusX));
-    near.forEach(([p, s], i) => {
-      const x = sx(s.x); if (x < -60 || x > W + 60) return;
-      const lane = 10 + (hash(p.id.charCodeAt(0) + p.id.charCodeAt(1) * 7) * 26);
-      drawRunner(x, s.y, gY, p, { alpha: 0.55, scale: 0.85, step: t * 9 + idx++, label: i < 8 ? p.name : null, lane, f: s.f, fx: p.effects });
-    });
-    if (S.me?.racing) drawRunner(sx(me.x), me.y, gY, S.me, { step: me.step, label: 'You', f: (performance.now() < me.stumble ? 2 : 0), fx: S.me.effects, isMe: true });
+    const near = S.players.filter(p => p.racing && p.id !== S.me?.id).map(p => [p, pos.get(p.id)]).filter(([, s]) => s)
+      .sort((a, b) => Math.abs(a[1].x - focusX) - Math.abs(b[1].x - focusX));
+    // far lanes first so nearer runners overlap them
+    const drawList = near.map(([p, s], i) => ({ p, s, i, lane: 10 + hash(p.id.charCodeAt(0) + p.id.charCodeAt(1) * 7 + p.id.charCodeAt(2) * 13) * 42 }))
+      .sort((a, b) => b.lane - a.lane);
+    for (const { p, s, i, lane } of drawList) {
+      const an = animFor(p.id, s, dt), x = sx(s.x);
+      if (x < -80 || x > W + 80) continue;
+      drawRunner(x, s.y, gY, p, { alpha: 0.92, scale: 0.92 - lane * 0.004, label: i < 8 ? p.name : null, lane, fx: p.effects,
+        anim: { phase: an.phase, speed: spd01(an.v), air: an.air, land: an.land, stun: s.f & 2 ? 1 : 0 } });
+    }
+    if (S.me?.racing) {
+      const stun = performance.now() < me.stumble;
+      drawRunner(sx(me.x), me.y, gY, S.me, { label: 'You', fx: S.me.effects, isMe: true,
+        anim: { phase: me.step, speed: S.phase === 'race' ? spd01(me.v || 0) : 0, idle: S.phase !== 'race', air: me.y > 0.5 ? (me.vy > 0 ? -1 : 1) : 0, land: me.land, stun: stun ? 1 : 0 } });
+    }
   } else if (S?.players) {
-    // lobby: everyone trots in place
-    S.players.slice(0, 12).forEach((p, i) => drawRunner(W * 0.08 + i * Math.min(70, W / 13), 0, gY, p, { step: t * 8 + i, label: p.name, isMe: p.id === S.me?.id, scale: 0.8 }));
+    // lobby: heroes warm up on the line
+    S.players.slice(0, 12).forEach((p, i) => drawRunner(W * 0.08 + i * Math.min(70, W / 13), 0, gY, p, { label: p.name, isMe: p.id === S.me?.id, scale: 0.95,
+      anim: { idle: true, t: t + i } }));
   }
   // particles
   for (let i = particles.length - 1; i >= 0; i--) {
     const q = particles[i]; q.life -= dt; if (q.life <= 0) { particles.splice(i, 1); continue; }
-    q.x += q.vx * dt; q.y += q.vy * dt; q.vy -= 700 * dt;
-    ctx.globalAlpha = Math.min(1, q.life * 2); ctx.fillStyle = q.color;
-    ctx.beginPath(); ctx.arc((q.x - camX) * K, gY - q.y * K, 3 * K, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+    q.x += q.vx * dt; q.y = Math.max(0, q.y + q.vy * dt); q.vy -= 600 * dt;
+    ctx.globalAlpha = Math.min(1, q.life * 2.2); ctx.fillStyle = q.color;
+    ctx.beginPath(); ctx.arc((q.x - camX) * K, gY - q.y * K, (q.r || 3) * K, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
   }
+  // popups
+  ctx.textAlign = 'center';
+  for (let i = popups.length - 1; i >= 0; i--) {
+    const q = popups[i]; q.life -= dt; if (q.life <= 0) { popups.splice(i, 1); continue; }
+    const rise = (1.1 - q.life) * 40, sc = q.life > 0.95 ? 1 + (q.life - 0.95) * 4 : 1;
+    ctx.globalAlpha = Math.min(1, q.life * 2.5);
+    ctx.font = `900 ${15 * K * sc}px Cinzel`; ctx.lineWidth = 4; ctx.strokeStyle = '#000a';
+    ctx.strokeText(q.text, (q.x - camX) * K, gY - (q.y + rise) * K); ctx.fillStyle = q.color; ctx.fillText(q.text, (q.x - camX) * K, gY - (q.y + rise) * K);
+    ctx.globalAlpha = 1;
+  }
+  drawForeground(camX, t);
   drawWeather(t, theme());
-  // dust behind you when running
-  if (live && S.phase === 'race' && S.me?.racing && me.y === 0 && !me.finished && Math.random() < 0.4) particles.push({ x: me.x - 20, y: 2, vx: -60 - Math.random() * 60, vy: 40 + Math.random() * 60, life: 0.4, color: '#c8a070' });
+  drawVignette();
   ctx.restore();
   if (live) hud(pos);
   requestAnimationFrame(frame);
 }
 
 // ---------- HUD ----------
-let lastCount = -1;
+let lastCount = -1, lastPlace = 0, finalShown = false;
 function hud(pos) {
   const L = S.track.length, now = serverNow();
   // countdown
@@ -541,6 +708,12 @@ function hud(pos) {
     if (fin >= 0) place = fin + 1;
     else place = S.finished.length + 1 + entries.filter(e => e.p.id !== S.me.id && !S.finished.includes(e.p.id) && e.x > me.x).length;
     $('place').innerHTML = `<b>${ord(place)}</b> / ${entries.length}`;
+    if (S.phase === 'race' && now - S.startAt > 2500 && !me.finished && lastPlace && place < lastPlace) { popup(me.x + 30, 110, `▲ ${ord(place)}`, '#8affb0'); sfx.whoosh(); }
+    if (S.phase === 'race') lastPlace = place;
+    if (!finalShown && S.phase === 'race' && me.x > L * 0.85 && !me.finished) { finalShown = true; flash('🏁 Final stretch!'); sfx.cheer(0.8); }
+    const v = me.v || 0, pct = Math.min(1, v / (S.phys.max + S.phys.boost));
+    $('speed').style.setProperty('--p', pct.toFixed(3));
+    $('speed').classList.toggle('hot', v > S.phys.max - 10);
     if (me.finished && !$('banner').dataset.done) { $('banner').dataset.done = '1'; flash(`🏁 You finished ${ord(place)}!`); }
   } else $('place').innerHTML = '<b>Watching</b>';
   if (S.phase === 'race') {
@@ -563,6 +736,9 @@ function press(el, fn) {
 }
 press($('runBtn'), tapRun);
 press($('jumpBtn'), jump);
+for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) $('jumpBtn').addEventListener(ev, jumpRelease);
+addEventListener('keyup', e => { if ([' ', 'ArrowUp', 'w', 'W'].includes(e.key)) jumpRelease(); });
+addEventListener('blur', jumpRelease);
 press($('itemBtn'), useItem);
 addEventListener('keydown', e => {
   if (e.target.closest('input,textarea')) return;
@@ -595,11 +771,11 @@ function updatePanel(v) {
 }
 function playersHTML(v) {
   return v.players.map(p => `<span class="qz-chip ${p.connected ? '' : 'off'} ${p.id === v.me.id ? 'me' : ''}" style="--h:0" title="${esc(HN(p.hero))}">
-    <i style="background:${p.color}">${HI(p.hero)}</i>${esc(p.name)}${v.isHost && p.id !== v.me.id ? `<button class="x" data-kick="${esc(p.id)}" title="Remove">×</button>` : ''}</span>`).join('');
+    ${PT(p.hero, p.color, "rc-pt chip")}${esc(p.name)}${v.isHost && p.id !== v.me.id ? `<button class="x" data-kick="${esc(p.id)}" title="Remove">×</button>` : ''}</span>`).join('');
 }
 function heroesHTML(v) {
   return `<div id="rcHeroes"><div class="rc-heroes">${Object.entries(v.heroes).map(([k, h]) => `<button class="rc-hero ${v.me.hero === k ? 'on' : ''}" data-hero="${k}" style="--c:${v.me.color}">
-      <span class="ic">${h.icon}</span><b>${esc(h.name)}</b><small><em>${esc(h.perk)}:</em> ${esc(h.desc)}</small></button>`).join('')}</div>
+      <span class="ic">${PT(k, v.me.color, "rc-pt card")}</span><b>${esc(h.name)}</b><small><em>${esc(h.perk)}:</em> ${esc(h.desc)}</small></button>`).join('')}</div>
     <div class="rc-swatches">${v.colors.map(c => `<button data-color="${c}" class="${v.me.color === c ? 'on' : ''}" style="background:${c}" title="Team colour"></button>`).join('')}</div></div>`;
 }
 const COURSE_HINT = { short: '~25s', medium: '~40s', long: '~65s' };
@@ -641,19 +817,19 @@ function titleChip(b) { return b ? `<span class="qz-title-chip" style="--tc:${b.
 const placeName = r => { const pl = S.places[r.place]; return pl ? `${pl.icon} ${pl.name}` : ''; };
 function podiumHTML(top, sub) {
   return `<div class="qz-podium">${[top[1], top[0], top[2]].map((x, i) => !x ? '<div class="qz-pod empty"></div>' : `<div class="qz-pod p${x.place}" style="--d:${[0.6, 1.0, 0.3][i]}s">
-      <div class="who"><i class="av" style="background:${x.color}">${HI(x.hero)}</i><b>${esc(x.name)}</b><span>${sub(x)}</span></div>
+      <div class="who">${PT(x.hero, x.color, "av rc-pt")}<b>${esc(x.name)}</b><span>${sub(x)}</span></div>
       <div class="col"><span class="qz-medal">${MEDAL[x.place - 1]}</span><span class="pl">${x.place}</span></div></div>`).join('')}</div>`;
 }
 function raceTable(v, rr, multi) {
   const rows = rr.standings.map(x => `<tr class="${x.id === v.me.id ? 'me' : ''} ${x.place === 1 && x.time != null ? 'win' : ''}">
       <td class="place">${x.place <= 3 && x.time != null ? MEDAL[x.place - 1] : x.place}</td>
-      <td>${HI(x.hero)} <b>${esc(x.name)}</b></td>
+      <td>${PT(x.hero, x.color)} <b>${esc(x.name)}</b></td>
       <td>${x.time != null ? secs(x.time) : `DNF · ${Math.round(x.x / rr.length * 100)}%`}</td><td>${x.hits}</td>${multi ? `<td>+${x.points}</td>` : ''}</tr>`).join('');
   return `<table class="qz-table"><thead><tr><th>#</th><th>Hero</th><th>Time</th><th>Crashes</th>${multi ? '<th>Pts</th>' : ''}</tr></thead><tbody>${rows}</tbody></table>`;
 }
 function seriesTable(v, rows, badges = {}) {
   return `<table class="qz-table"><thead><tr><th>#</th><th>Hero</th><th>Points</th><th>Wins</th><th>Best</th></tr></thead><tbody>${rows.map(x => `<tr class="${x.id === v.me.id ? 'me' : ''} ${x.place === 1 && x.points > 0 ? 'win' : ''}">
-      <td class="place">${x.place <= 3 && x.points > 0 ? MEDAL[x.place - 1] : x.place}</td><td>${HI(x.hero)} <b>${esc(x.name)}</b> ${titleChip(badges[x.id])}</td>
+      <td class="place">${x.place <= 3 && x.points > 0 ? MEDAL[x.place - 1] : x.place}</td><td>${PT(x.hero, x.color)} <b>${esc(x.name)}</b> ${titleChip(badges[x.id])}</td>
       <td><b>${x.points}</b></td><td>${x.wins}</td><td>${x.time != null ? secs(x.time) : '–'}</td></tr>`).join('')}</tbody></table>`;
 }
 function resultsHTML(v) {
@@ -664,7 +840,7 @@ function resultsHTML(v) {
     return `<div class="qz-final rc-results">
       <div class="rc-inter glass">
         <small>Race ${rr.race} of ${rr.rounds} · ${placeName(rr)}</small>
-        <h2>${w && w.time != null ? `🏁 ${HI(w.hero)} ${esc(w.name)} wins in ${secs(w.time)}` : 'Nobody finished'}</h2>
+        <h2>${w && w.time != null ? `${PT(w.hero, w.color, 'rc-pt big')} ${esc(w.name)} wins in ${secs(w.time)}` : 'Nobody finished'}</h2>
         ${mine ? `<p>You finished <b>${ord(mine.place)}</b> (+${mine.points} pts) · you're <b>${ord(myRow.place)}</b> overall with ${myRow.points} pts</p>` : ''}
         <div class="rc-next">Race ${rr.race + 1} starts in <b id="rcNext">…</b></div>
         ${v.isHost ? '<button class="btn primary shine" id="startBtn">⚔️ Start now</button>' : ''}
@@ -678,7 +854,7 @@ function resultsHTML(v) {
   const r = v.result, st = r.standings, badges = v.badges || {}, mine = st.find(s => s.id === v.me.id), b = mine && badges[mine.id];
   const w = st[0], won = mine && r.winners.includes(mine.id);
   const champ = !r.winners.length ? '<div class="qz-champ none"><h2>Nobody finished</h2></div>'
-    : `<div class="qz-champ"><div class="crown">👑</div><small>${multi ? `Series champion · ${se.rounds} races` : `Race winner · ${placeName(rr)}`}</small><h2>${HI(w.hero)} ${esc(w.name)}</h2><span>${multi ? `${w.points} pts · ${w.wins} win${w.wins === 1 ? '' : 's'}` : secs(w.time)}</span></div>`;
+    : `<div class="qz-champ"><div class="crown">👑</div><small>${multi ? `Series champion · ${se.rounds} races` : `Race winner · ${placeName(rr)}`}</small><h2>${PT(w.hero, w.color, "rc-pt big")} ${esc(w.name)}</h2><span>${multi ? `${w.points} pts · ${w.wins} win${w.wins === 1 ? '' : 's'}` : secs(w.time)}</span></div>`;
   return `<div class="qz-final rc-results">
     ${champ}
     ${podiumHTML(st.slice(0, 3), x => multi ? `${x.points} pts` : x.time != null ? secs(x.time) : 'DNF')}
@@ -721,7 +897,7 @@ function announce(v) {
   const ov = document.createElement('div');
   ov.className = 'qz-announce';
   ov.innerHTML = `<div class="stage1"><small>${final && multi ? 'After ' + se.rounds + ' races' : placeName(rr)}</small><h2>${final && multi ? 'And the champion is' : 'And the winner is'}<span class="dots"><i>.</i><i>.</i><i>.</i></span></h2></div>
-    <div class="stage2">${ok ? `<div class="crown">👑</div><small>${label}</small><h1>${HI(w.hero)} ${esc(w.name)}</h1><span class="pts">${sub}</span>
+    <div class="stage2">${ok ? `<div class="crown">👑</div><small>${label}</small><div class="rc-champ-pt">${PT(w.hero, w.color, "rc-pt huge")}</div><h1>${esc(w.name)}</h1><span class="pts">${sub}</span>
       ${mine ? '<div class="qz-youwon">🏆 That\'s you! Congratulations!</div>' : ''}` : '<h1>Nobody finished</h1>'}
       <button class="btn primary shine">${final ? 'See results' : 'Standings'}</button></div>`;
   document.body.appendChild(ov);
