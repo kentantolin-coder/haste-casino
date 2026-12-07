@@ -1,4 +1,4 @@
-// Derby Dash client: your runner's physics run here; everyone else is drawn from the server's position stream.
+// Hero Dash client: your runner's physics run here; everyone else is drawn from the server's position stream.
 const $ = id => document.getElementById(id);
 const gameId = decodeURIComponent(location.pathname.split('/').pop());
 const pid = localStorage.feltId || (localStorage.feltId = crypto.randomUUID());
@@ -6,7 +6,8 @@ const joinedKey = 'raceJoined:' + gameId;
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ord = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
 const secs = ms => (ms / 1000).toFixed(2) + 's';
-const ANIMAL = { horse: '🐎', dog: '🐕' };
+const HI = h => S?.heroes?.[h]?.icon || '🧝';
+const HN = h => S?.heroes?.[h]?.name || 'Hero';
 const OB = { hurdle: { w: 20, h: 46 }, rock: { w: 34, h: 26 }, mud: { w: 84, h: 7 } };
 
 let socket = null, S = null, offset = 0, stageKey = '';
@@ -55,11 +56,11 @@ async function boot() {
 }
 function showJoin(info, err = '') {
   $('panel').innerHTML = `<form class="qz-card qz-join" id="joinForm">
-    <div class="qz-emblem">🏁</div><h1>Derby Dash</h1>
-    <p class="muted">${info.count}/${info.max} racers${info.phase === 'race' || info.phase === 'countdown' ? ' · a race is on, you can join the next one' : ''}</p>
+    <div class="qz-emblem">⚔️</div><h1>Hero Dash</h1>
+    <p class="muted">${info.count}/${info.max} heroes${info.phase === 'race' || info.phase === 'countdown' ? ' · a race is on, you can join the next one' : ''}</p>
     <label>Your nickname <input id="nick" maxlength="16" required autocomplete="off" placeholder="e.g. Sam" value="${esc(localStorage.feltName || '')}"></label>
     ${err ? `<p class="qz-err">${esc(err)}</p>` : ''}
-    <button class="btn primary wide shine">⚡ Join the race</button></form>`;
+    <button class="btn primary wide shine">⚔️ Join the race</button></form>`;
   $('nick').focus();
   $('joinForm').onsubmit = e => {
     e.preventDefault();
@@ -81,8 +82,9 @@ function connect(name) {
 // ---------- state ----------
 function onState(v) {
   const prev = S; S = v;
-  $('rcRace').textContent = v.raceNo ? `Race ${v.raceNo}` : '';
-  $('rcCount').textContent = `🏇 ${v.players.length}/${v.settings.maxPlayers}`;
+  const se = v.series, pl = v.track && v.places[v.track.place];
+  $('rcRace').textContent = se ? `Race ${se.race}/${se.rounds}${pl && v.phase !== 'lobby' ? ' · ' + pl.icon + ' ' + pl.name : ''}` : '';
+  $('rcCount').textContent = `⚔️ ${v.players.length}/${v.settings.maxPlayers}`;
   if (!v.me) { showJoin({ count: v.players.length, max: v.settings.maxPlayers, phase: v.phase }, joinError); return; }
   const key = `${v.phase}|${v.round}`;
   if (key !== stageKey) { stageKey = key; enterPhase(v, prev); }
@@ -104,7 +106,11 @@ function enterPhase(v, prev) {
   $('keys').classList.toggle('hidden', !racing);
   document.body.classList.toggle('rc-racing', racing);
   $('banner').classList.add('hidden');
-  if (v.phase === 'countdown') { resetMe(v); others.clear(); }
+  if (v.phase === 'countdown') {
+    resetMe(v); others.clear();
+    const pl = v.places[v.track.place];
+    setTimeout(() => flash(`${pl.icon} ${pl.name} · ${v.courses[v.series.course].name} · Race ${v.series.race}/${v.series.rounds}`), 50);
+  }
   if (v.phase === 'race' && (!prev || prev.phase !== 'countdown') && !me.started) resetMe(v);
   if (v.phase === 'results' && prev && prev.phase === 'race') announce(v);
   renderPanel(v);
@@ -117,15 +123,17 @@ function resetMe(v) {
   me.hitSet = new Set(); me.got = new Set(v.me.got || []);
 }
 const fxOn = (who, k) => (who?.effects?.[k] || 0) > serverNow();
+// Shared physics plus your hero's perk.
+const phys = () => ({ mudFactor: 0.45, ...S.phys, ...(S.heroes[S.me.hero]?.mods || {}) });
 function tapRun() {
   if (!canMove()) return;
-  const P = S.phys;
+  const P = phys();
   me.speed = Math.min(P.max, Math.max(me.speed, P.base) + P.tap);
   if (Math.random() < 0.5) sfx.step();
 }
 function jump() {
   if (!canMove()) return;
-  const P = S.phys;
+  const P = phys();
   if (me.y <= 0.5) { me.vy = P.jumpV; me.air = 0; sfx.jump(); }
   else if (fxOn(S.me, 'wings') && me.air < 1) { me.vy = P.jumpV * 0.9; me.air++; sfx.jump(); }
 }
@@ -133,7 +141,7 @@ function useItem() { if (canMove() && S.me.item) { socket.emit('race:use'); sfx.
 const canMove = () => S && S.phase === 'race' && S.me.racing && !me.finished;
 
 function physics(dt) {
-  const P = S.phys, now = serverNow(), t = performance.now();
+  const P = phys(), now = serverNow(), t = performance.now();
   me.started = true;
   // Speed drifts back to the base pace; tapping pushes it up.
   if (me.speed > P.base) me.speed = Math.max(P.base, me.speed - P.decay * dt);
@@ -141,7 +149,7 @@ function physics(dt) {
   let v = me.speed;
   if (fxOn(S.me, 'boost')) v += P.boost;
   if (fxOn(S.me, 'slow')) v = Math.min(v, P.slowCap);
-  if (t < me.mud) v *= 0.45;
+  if (t < me.mud) v *= P.mudFactor;
   if (t < me.stumble) v = 45;
   me.v = v;
   me.x += v * dt;
@@ -216,68 +224,194 @@ function splash(x) { for (let i = 0; i < 12; i++) particles.push({ x, y: 4, vx: 
 function flash(text) { const b = $('banner'); b.textContent = text; b.classList.remove('hidden'); b.style.animation = 'none'; void b.offsetWidth; b.style.animation = ''; clearTimeout(flash.t); flash.t = setTimeout(() => b.classList.add('hidden'), 2200); }
 
 const hash = n => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
-function drawWorld(camX, t) {
-  const gY = H - 70 * K; // top of the dirt
-  const rY = gY + 44 * K; // where runners' feet touch
-  const sx = wx => (wx - camX) * K;
-  // sky
-  const sky = ctx.createLinearGradient(0, 0, 0, gY);
-  sky.addColorStop(0, '#1b1030'); sky.addColorStop(0.55, '#5a2a3a'); sky.addColorStop(1, '#e08a4a');
-  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, gY);
-  ctx.fillStyle = '#ffd59a'; ctx.globalAlpha = 0.9; ctx.beginPath(); ctx.arc(W * 0.78, gY * 0.42, 34 * K, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
-  // mountains (two parallax layers)
-  for (const [par, col, hgt] of [[0.08, '#3a1f35', 0.5], [0.2, '#2a1626', 0.32]]) {
+// Four places. Each one: sky, sun/moon, two hill layers, ground, roadside scenery and how obstacles look.
+const THEMES = {
+  sunfall: { sky: ['#1b1030', '#5a2a3a', '#e08a4a'], orb: ['#ffd59a', 0.78, 0.42, 34], hills: [['#3a1f35', 0.5, 'peak'], ['#2a1626', 0.32, 'peak']],
+    ground: ['#8a5a32', '#4a2e18'], dash: '#ffffff12', side: 'crowd', crystal: '#e9b44c', marker: '#fff8' },
+  jungle: { sky: ['#06201f', '#1d5a46', '#9ad48a'], orb: ['#fff6c8', 0.2, 0.3, 24], hills: [['#174a34', 0.6, 'canopy'], ['#0d3022', 0.42, 'canopy']],
+    ground: ['#566f2c', '#2b3d18'], dash: '#ffffff10', side: 'jungle', crystal: '#5dff9a', marker: '#fffa' },
+  ember: { sky: ['#070304', '#3a0d0a', '#b3381c'], orb: ['#ff7a3a', 0.7, 0.36, 40], hills: [['#2c0e0b', 0.58, 'jagged'], ['#160606', 0.38, 'jagged']],
+    ground: ['#3e2a25', '#1a0f0d'], dash: '#ff6a2a22', side: 'ember', crystal: '#ff5a2a', marker: '#ffb08a' },
+  frost: { sky: ['#071330', '#264a80', '#a6cbee'], orb: ['#f4f8ff', 0.82, 0.26, 22], hills: [['#5d7aa6', 0.58, 'snow'], ['#3d5a86', 0.38, 'snow']],
+    ground: ['#eef4fa', '#a9bdd5'], dash: '#5a7aa026', side: 'frost', crystal: '#7fd8ff', marker: '#2a4a74' },
+};
+const theme = () => THEMES[S?.track?.place] || THEMES[lobbyPlace()] || THEMES.sunfall;
+const lobbyPlace = () => { const p = S?.settings?.place; return p && p !== 'mix' ? p : ['sunfall', 'jungle', 'ember', 'frost'][Math.floor(performance.now() / 6000) % 4]; };
+
+function drawHills(camX, gY, t, T) {
+  for (const [col, hgt, shape] of T.hills) {
+    const par = hgt > 0.45 ? 0.08 : 0.2;
     ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0, gY);
-    const step = 140 * K, off = (camX * par * K) % step, base = Math.floor(camX * par * K / step);
+    const step = (shape === 'canopy' ? 70 : 140) * K, off = (camX * par * K) % step, base = Math.floor(camX * par * K / step);
+    const caps = [];
     for (let i = -1; i <= W / step + 2; i++) {
-      const h = (0.4 + hash(base + i + par * 99) * 0.6) * gY * hgt;
-      ctx.lineTo(i * step - off, gY - h); ctx.lineTo(i * step - off + step / 2, gY - h * 0.55);
+      const h = (0.4 + hash(base + i + par * 99) * 0.6) * gY * hgt, x0 = i * step - off;
+      if (shape === 'canopy') { ctx.lineTo(x0, gY - h * 0.8); ctx.quadraticCurveTo(x0 + step / 2, gY - h * 1.15, x0 + step, gY - h * 0.8); }
+      else if (shape === 'jagged') { ctx.lineTo(x0, gY - h); ctx.lineTo(x0 + step * 0.2, gY - h * 0.7); ctx.lineTo(x0 + step * 0.35, gY - h * 0.9); ctx.lineTo(x0 + step * 0.6, gY - h * 0.45); }
+      else { ctx.lineTo(x0, gY - h); ctx.lineTo(x0 + step / 2, gY - h * 0.55); if (shape === 'snow') caps.push([x0, gY - h, step]); }
     }
     ctx.lineTo(W, gY); ctx.fill();
+    // snow caps / lava glow on the peaks
+    if (shape === 'snow') { ctx.fillStyle = '#f4f8ff'; for (const [x, y, st] of caps) { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + st * 0.14, y + st * 0.12); ctx.lineTo(x - st * 0.14, y + st * 0.12); ctx.fill(); } }
   }
-  // crowd stands + fence
-  ctx.fillStyle = '#20121c'; ctx.fillRect(0, gY - 46 * K, W, 30 * K);
-  for (let wx = Math.floor(camX / 14) * 14; sx(wx) < W; wx += 14) {
-    ctx.fillStyle = `hsl(${hash(wx) * 360} 50% ${30 + hash(wx + 1) * 25}%)`;
-    const bob = Math.sin(t * 6 + wx) * (S?.phase === 'race' ? 2 : 0.5);
-    ctx.beginPath(); ctx.arc(sx(wx), gY - 34 * K + bob, 4 * K, 0, 7); ctx.fill();
+}
+
+// Lane towers: a stone tower with a glowing crystal every 1500 units.
+function drawTowers(camX, gY, t, T) {
+  const sx = wx => (wx - camX) * K;
+  for (let wx = Math.floor(camX / 1500) * 1500 + 750; sx(wx) < W + 80; wx += 1500) {
+    const x = sx(wx); if (x < -80) continue;
+    const top = gY - 120 * K;
+    ctx.fillStyle = '#2a2430'; ctx.beginPath(); ctx.moveTo(x - 20 * K, gY - 14 * K); ctx.lineTo(x - 13 * K, top + 20 * K); ctx.lineTo(x + 13 * K, top + 20 * K); ctx.lineTo(x + 20 * K, gY - 14 * K); ctx.fill();
+    ctx.fillStyle = '#3c3444'; for (let k = 0; k < 4; k++) ctx.fillRect(x - 16 * K + k * 2 * K, gY - 30 * K - k * 22 * K, 32 * K - k * 4 * K, 3 * K);
+    ctx.fillStyle = '#4a4054'; ctx.fillRect(x - 18 * K, top + 14 * K, 36 * K, 8 * K);
+    for (let k = -1; k <= 1; k++) ctx.fillRect(x + k * 12 * K - 4 * K, top + 6 * K, 8 * K, 8 * K);
+    const pulse = 0.75 + Math.sin(t * 2.5 + wx) * 0.25, cy = top - 4 * K + Math.sin(t * 1.7 + wx) * 3 * K;
+    const gl = ctx.createRadialGradient(x, cy, 1, x, cy, 30 * K); gl.addColorStop(0, T.crystal); gl.addColorStop(1, T.crystal + '00');
+    ctx.globalAlpha = pulse; ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(x, cy, 30 * K, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.fillStyle = T.crystal; ctx.beginPath(); ctx.moveTo(x, cy - 12 * K); ctx.lineTo(x + 6 * K, cy); ctx.lineTo(x, cy + 10 * K); ctx.lineTo(x - 6 * K, cy); ctx.fill();
+    ctx.fillStyle = '#fff8'; ctx.beginPath(); ctx.moveTo(x, cy - 10 * K); ctx.lineTo(x + 2 * K, cy - 2 * K); ctx.lineTo(x - 2 * K, cy); ctx.fill();
   }
-  ctx.fillStyle = '#e8dcc6';
-  ctx.fillRect(0, gY - 18 * K, W, 3 * K);
-  for (let wx = Math.floor(camX / 60) * 60; sx(wx) < W; wx += 60) ctx.fillRect(sx(wx), gY - 18 * K, 3 * K, 18 * K);
-  // ground
+}
+
+// Scenery between the hills and the track.
+function drawSide(camX, gY, t, T) {
+  const sx = wx => (wx - camX) * K;
+  if (T.side === 'crowd') {
+    ctx.fillStyle = '#20121c'; ctx.fillRect(0, gY - 46 * K, W, 30 * K);
+    for (let wx = Math.floor(camX / 14) * 14; sx(wx) < W; wx += 14) {
+      ctx.fillStyle = `hsl(${hash(wx) * 360} 50% ${30 + hash(wx + 1) * 25}%)`;
+      const bob = Math.sin(t * 6 + wx) * (S?.phase === 'race' ? 2 : 0.5);
+      ctx.beginPath(); ctx.arc(sx(wx), gY - 34 * K + bob, 4 * K, 0, 7); ctx.fill();
+    }
+    ctx.fillStyle = '#e8dcc6'; ctx.fillRect(0, gY - 18 * K, W, 3 * K);
+    for (let wx = Math.floor(camX / 60) * 60; sx(wx) < W; wx += 60) ctx.fillRect(sx(wx), gY - 18 * K, 3 * K, 18 * K);
+  } else if (T.side === 'jungle') {
+    for (let wx = Math.floor(camX / 26) * 26; sx(wx) < W + 30; wx += 26) {
+      const r = (10 + hash(wx) * 10) * K;
+      ctx.fillStyle = ['#1f6a3a', '#2a7d44', '#185a32'][Math.floor(hash(wx + 3) * 3)];
+      ctx.beginPath(); ctx.arc(sx(wx), gY - r * 0.6, r, Math.PI, 0); ctx.fill();
+    }
+    for (let i = 0; i < 18; i++) { // fireflies
+      const x = (hash(i) * W + t * 12 * (hash(i + 9) - 0.5) * K * 10) % W, y = gY * (0.45 + hash(i + 4) * 0.45) + Math.sin(t * 2 + i) * 8 * K;
+      ctx.globalAlpha = 0.4 + 0.6 * Math.abs(Math.sin(t * 1.5 + i * 2)); ctx.fillStyle = '#f6ff9a'; ctx.beginPath(); ctx.arc((x + W) % W, y, 2 * K, 0, 7); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = '#1c4a28'; ctx.lineWidth = 3 * K; // vines from the top
+    for (let wx = Math.floor(camX * 0.6 / 90) * 90; (wx - camX * 0.6) * K < W; wx += 90) {
+      const x = (wx - camX * 0.6) * K, len = (40 + hash(wx) * 70) * K;
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.quadraticCurveTo(x + Math.sin(t + wx) * 8 * K, len / 2, x, len); ctx.stroke();
+      ctx.fillStyle = '#2f8a46'; ctx.beginPath(); ctx.ellipse(x + 4 * K, len, 5 * K, 3 * K, 0.6, 0, 7); ctx.fill();
+    }
+  } else if (T.side === 'ember') {
+    for (let wx = Math.floor(camX / 90) * 90; sx(wx) < W + 40; wx += 90) {
+      const h = (14 + hash(wx) * 26) * K, w = (12 + hash(wx + 2) * 10) * K;
+      ctx.fillStyle = '#1e0d0b'; ctx.fillRect(sx(wx) - w / 2, gY - h, w, h);
+      ctx.fillStyle = '#ff5a1a66'; ctx.fillRect(sx(wx) - 1, gY - h * 0.8, 2, h * 0.5);
+    }
+    for (let i = 0; i < 40; i++) { // rising embers
+      const x = (hash(i) * W + Math.sin(t + i) * 20) % W, y = H - ((t * (30 + hash(i + 1) * 50) * K + hash(i + 2) * H) % H);
+      ctx.globalAlpha = 0.5 + hash(i + 3) * 0.5; ctx.fillStyle = i % 3 ? '#ff8a3a' : '#ffd25a'; ctx.fillRect(x, y, 2 * K, 2 * K);
+    }
+    ctx.globalAlpha = 1;
+  } else if (T.side === 'frost') {
+    for (let wx = Math.floor(camX / 48) * 48; sx(wx) < W + 40; wx += 48) {
+      const h = (26 + hash(wx) * 26) * K, x = sx(wx + hash(wx + 1) * 20);
+      ctx.fillStyle = '#1e3a4a'; for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.moveTo(x, gY - h + k * h * 0.25); ctx.lineTo(x + (8 + k * 4) * K, gY - h * 0.45 + k * h * 0.22); ctx.lineTo(x - (8 + k * 4) * K, gY - h * 0.45 + k * h * 0.22); ctx.fill(); }
+      ctx.fillStyle = '#f4f8ff'; ctx.beginPath(); ctx.moveTo(x, gY - h); ctx.lineTo(x + 4 * K, gY - h + 7 * K); ctx.lineTo(x - 4 * K, gY - h + 7 * K); ctx.fill();
+    }
+    // aurora
+    ctx.globalAlpha = 0.18; ctx.strokeStyle = '#6dffc8'; ctx.lineWidth = 14 * K;
+    ctx.beginPath(); for (let x = 0; x <= W; x += 20) ctx.lineTo(x, gY * 0.22 + Math.sin(x / 90 + t * 0.6) * 14 * K); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+}
+function drawWeather(t, T) {
+  if (T.side !== 'frost') return;
+  ctx.fillStyle = '#ffffffcc';
+  for (let i = 0; i < 70; i++) {
+    const x = (hash(i) * W + Math.sin(t + i) * 15 + t * 20 * K) % W, y = (hash(i + 5) * H + t * (25 + hash(i + 7) * 35) * K) % H;
+    ctx.beginPath(); ctx.arc(x, y, (1 + hash(i + 2) * 1.6) * K, 0, 7); ctx.fill();
+  }
+}
+
+function drawObstacle(o, x, rY, T) {
+  const k = K, side = T.side;
+  if (o.type === 'hurdle') { // 20 wide, 46 tall
+    if (side === 'jungle') {
+      ctx.fillStyle = '#5a3a1a'; ctx.fillRect(x - 11 * k, rY - 48 * k, 4 * k, 48 * k); ctx.fillRect(x + 7 * k, rY - 48 * k, 4 * k, 48 * k);
+      for (let i = 0; i < 3; i++) { ctx.fillStyle = i % 2 ? '#7a5228' : '#8a5e2e'; ctx.beginPath(); ctx.roundRect(x - 14 * k, rY - (14 + i * 15) * k, 28 * k, 12 * k, 6 * k); ctx.fill();
+        ctx.fillStyle = '#c89a5a'; ctx.beginPath(); ctx.ellipse(x + 12 * k, rY - (8 + i * 15) * k, 3 * k, 5 * k, 0, 0, 7); ctx.fill(); }
+      ctx.fillStyle = '#3f9a4a'; ctx.beginPath(); ctx.ellipse(x - 4 * k, rY - 46 * k, 9 * k, 3 * k, 0, 0, 7); ctx.fill();
+    } else if (side === 'ember') {
+      for (let i = -1; i <= 1; i++) {
+        const h = (i === 0 ? 46 : 34) * k;
+        ctx.fillStyle = '#1c1028'; ctx.beginPath(); ctx.moveTo(x + i * 9 * k - 7 * k, rY); ctx.lineTo(x + i * 9 * k, rY - h); ctx.lineTo(x + i * 9 * k + 7 * k, rY); ctx.fill();
+        ctx.strokeStyle = '#ff6a2a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x + i * 9 * k, rY - h); ctx.lineTo(x + i * 9 * k + 7 * k, rY); ctx.stroke();
+      }
+    } else if (side === 'frost') {
+      ctx.fillStyle = '#9fdcffaa'; ctx.strokeStyle = '#e8f8ff'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(x - 12 * k, rY - 46 * k, 24 * k, 46 * k, 3 * k); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffffffaa'; ctx.fillRect(x - 8 * k, rY - 42 * k, 3 * k, 30 * k);
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(x, rY - 46 * k, 14 * k, 4 * k, 0, 0, 7); ctx.fill();
+    } else {
+      ctx.fillStyle = '#fff'; ctx.fillRect(x - 10 * k, rY - 46 * k, 3 * k, 46 * k); ctx.fillRect(x + 7 * k, rY - 46 * k, 3 * k, 46 * k);
+      for (let i = 0; i < 4; i++) { ctx.fillStyle = i % 2 ? '#fff' : '#e0503d'; ctx.fillRect(x - 12 * k + i * 6 * k, rY - 46 * k, 6 * k, 7 * k); }
+    }
+  } else if (o.type === 'rock') { // 34 wide, 26 tall
+    const [c1, c2] = { jungle: ['#5d6a5a', '#8a9a84'], ember: ['#2a1a18', '#4a2a22'], frost: ['#dfeaf6', '#ffffff'] }[side] || ['#6d6a72', '#9b97a0'];
+    ctx.fillStyle = c1; ctx.beginPath(); ctx.ellipse(x, rY - 10 * k, 18 * k, 15 * k, 0, Math.PI, 0); ctx.lineTo(x + 18 * k, rY); ctx.lineTo(x - 18 * k, rY); ctx.fill();
+    ctx.fillStyle = c2; ctx.beginPath(); ctx.ellipse(x - 5 * k, rY - 17 * k, 6 * k, 4 * k, -0.4, 0, 7); ctx.fill();
+    if (side === 'jungle') { ctx.fillStyle = '#3f9a4a'; ctx.beginPath(); ctx.ellipse(x + 3 * k, rY - 23 * k, 12 * k, 4 * k, 0, 0, 7); ctx.fill(); }
+    if (side === 'ember') { ctx.strokeStyle = '#ff6a2a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x - 8 * k, rY - 4 * k); ctx.lineTo(x - 2 * k, rY - 14 * k); ctx.lineTo(x + 6 * k, rY - 8 * k); ctx.lineTo(x + 10 * k, rY - 18 * k); ctx.stroke(); }
+    if (side === 'frost') { ctx.strokeStyle = '#a9bdd5'; ctx.lineWidth = 1.5; ctx.stroke(); }
+  } else { // mud: 84 wide, flat
+    if (side === 'ember') {
+      const gl = ctx.createRadialGradient(x, rY + 3 * k, 2, x, rY + 3 * k, 46 * k); gl.addColorStop(0, '#ffd25a'); gl.addColorStop(0.5, '#ff6a1a'); gl.addColorStop(1, '#a3201000');
+      ctx.fillStyle = gl; ctx.beginPath(); ctx.ellipse(x, rY + 3 * k, 46 * k, 9 * k, 0, 0, 7); ctx.fill();
+    } else if (side === 'frost') {
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(x, rY + 2 * k, 44 * k, 9 * k, 0, Math.PI, 0); ctx.fill();
+      ctx.fillStyle = '#cfe0f0'; ctx.beginPath(); ctx.ellipse(x + 10 * k, rY + 2 * k, 20 * k, 4 * k, 0, Math.PI, 0); ctx.fill();
+    } else {
+      const [c1, c2] = side === 'jungle' ? ['#1e3a1a', '#3a5a22'] : ['#3b2412', '#5a3a1e'];
+      ctx.fillStyle = c1; ctx.beginPath(); ctx.ellipse(x, rY + 3 * k, 44 * k, 8 * k, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = c2; ctx.beginPath(); ctx.ellipse(x - 8 * k, rY + 1 * k, 18 * k, 3 * k, 0, 0, 7); ctx.fill();
+      if (side === 'jungle') { ctx.fillStyle = '#7aa04a'; const b = (performance.now() / 400) % 1; ctx.beginPath(); ctx.arc(x + 14 * k, rY + 2 * k - b * 4 * k, 2.5 * k * (1 - b), 0, 7); ctx.fill(); }
+    }
+  }
+}
+
+function drawWorld(camX, t) {
+  const T = theme();
+  const gY = H - 70 * K; // top of the ground
+  const rY = gY + 44 * K; // where runners' feet touch
+  const sx = wx => (wx - camX) * K;
+  const sky = ctx.createLinearGradient(0, 0, 0, gY);
+  sky.addColorStop(0, T.sky[0]); sky.addColorStop(0.55, T.sky[1]); sky.addColorStop(1, T.sky[2]);
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, gY);
+  const [oc, ox, oy, orad] = T.orb;
+  ctx.fillStyle = oc; ctx.globalAlpha = 0.9; ctx.beginPath(); ctx.arc(W * ox, gY * oy, orad * K, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+  drawHills(camX, gY, t, T);
+  drawSide(camX, gY, t, T);
+  drawTowers(camX, gY, t, T);
   const gr = ctx.createLinearGradient(0, gY, 0, H);
-  gr.addColorStop(0, '#8a5a32'); gr.addColorStop(1, '#4a2e18');
+  gr.addColorStop(0, T.ground[0]); gr.addColorStop(1, T.ground[1]);
   ctx.fillStyle = gr; ctx.fillRect(0, gY, W, H - gY);
-  ctx.fillStyle = '#ffffff12';
+  ctx.fillStyle = T.dash;
   for (let wx = Math.floor(camX / 40) * 40; sx(wx) < W; wx += 40) ctx.fillRect(sx(wx), gY + 10 * K, 18 * K, 2 * K);
+  if (T.side === 'ember') { ctx.strokeStyle = '#ff5a1a44'; ctx.lineWidth = 1.5; for (let wx = Math.floor(camX / 110) * 110; sx(wx) < W; wx += 110) { const x = sx(wx); ctx.beginPath(); ctx.moveTo(x, gY + 20 * K); ctx.lineTo(x + 14 * K, gY + 30 * K); ctx.lineTo(x + 8 * K, gY + 46 * K); ctx.stroke(); } }
   if (!S?.track) return rY;
   const L = S.track.length;
-  // distance markers
   ctx.font = `700 ${11 * K}px Inter`; ctx.textAlign = 'center';
-  for (let m = 500; m < L; m += 500) if (sx(m) > -40 && sx(m) < W + 40) { ctx.fillStyle = '#fff8'; ctx.fillText(`${Math.round(m / L * 100)}%`, sx(m), rY + 20 * K); ctx.fillRect(sx(m) - 1, rY, 2, 8 * K); }
-  // start & finish
+  for (let m = 500; m < L; m += 500) if (sx(m) > -40 && sx(m) < W + 40) { ctx.fillStyle = T.marker; ctx.fillText(`${Math.round(m / L * 100)}%`, sx(m), rY + 20 * K); ctx.fillRect(sx(m) - 1, rY, 2, 8 * K); }
   for (const [wx, label] of [[0, 'START'], [L, 'FINISH']]) {
     const x = sx(wx); if (x < -80 || x > W + 80) continue;
     for (let i = 0; i < 12; i++) for (let j = 0; j < 2; j++) { ctx.fillStyle = (i + j) % 2 ? '#111' : '#fff'; ctx.fillRect(x - 6 * K + j * 6 * K, rY - 120 * K + i * 10 * K, 6 * K, 10 * K); }
     ctx.fillStyle = '#e9b44c'; ctx.fillRect(x - 40 * K, rY - 140 * K, 80 * K, 20 * K);
     ctx.fillStyle = '#1d1206'; ctx.font = `900 ${12 * K}px Cinzel`; ctx.fillText(label, x, rY - 125 * K);
   }
-  // obstacles
-  for (let i = 0; i < S.track.obstacles.length; i++) {
-    const o = S.track.obstacles[i], x = sx(o.x); if (x < -60 || x > W + 60) continue;
-    if (o.type === 'hurdle') {
-      ctx.fillStyle = '#fff'; ctx.fillRect(x - 10 * K, rY - 46 * K, 3 * K, 46 * K); ctx.fillRect(x + 7 * K, rY - 46 * K, 3 * K, 46 * K);
-      for (let k = 0; k < 4; k++) { ctx.fillStyle = k % 2 ? '#fff' : '#e0503d'; ctx.fillRect(x - 12 * K + k * 6 * K, rY - 46 * K, 6 * K, 7 * K); }
-    } else if (o.type === 'rock') {
-      ctx.fillStyle = '#6d6a72'; ctx.beginPath(); ctx.ellipse(x, rY - 10 * K, 18 * K, 15 * K, 0, Math.PI, 0); ctx.lineTo(x + 18 * K, rY); ctx.lineTo(x - 18 * K, rY); ctx.fill();
-      ctx.fillStyle = '#9b97a0'; ctx.beginPath(); ctx.ellipse(x - 5 * K, rY - 17 * K, 6 * K, 4 * K, -0.4, 0, 7); ctx.fill();
-    } else {
-      ctx.fillStyle = '#3b2412'; ctx.beginPath(); ctx.ellipse(x, rY + 3 * K, 44 * K, 8 * K, 0, 0, 7); ctx.fill();
-      ctx.fillStyle = '#5a3a1e'; ctx.beginPath(); ctx.ellipse(x - 8 * K, rY + 1 * K, 18 * K, 3 * K, 0, 0, 7); ctx.fill();
-    }
-  }
-  // gems
+  for (const o of S.track.obstacles) { const x = sx(o.x); if (x > -60 && x < W + 60) drawObstacle(o, x, rY, T); }
+  // runes (power-up gems)
   for (let i = 0; i < S.track.gems.length; i++) {
     const gm = S.track.gems[i], x = sx(gm.x); if (x < -40 || x > W + 40 || me.got.has(i)) continue;
     const y = rY - gm.y * K - Math.sin(t * 3 + i) * 4 * K;
@@ -285,7 +419,7 @@ function drawWorld(camX, t) {
     ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(x, y, 22 * K, 0, 7); ctx.fill();
     ctx.save(); ctx.translate(x, y); ctx.rotate(t * 1.5 + i);
     ctx.fillStyle = '#b57bff'; ctx.beginPath(); ctx.moveTo(0, -11 * K); ctx.lineTo(9 * K, 0); ctx.lineTo(0, 11 * K); ctx.lineTo(-9 * K, 0); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.font = `900 ${10 * K}px Inter`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('?', 0, 1); ctx.restore();
+    ctx.fillStyle = '#fff'; ctx.font = `900 ${10 * K}px Inter`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('✦', 0, 1); ctx.restore();
     ctx.textBaseline = 'alphabetic';
   }
   return rY;
@@ -298,15 +432,17 @@ function drawRunner(x, y, gY, p, opts) {
   ctx.globalAlpha = alpha;
   // shadow
   ctx.fillStyle = '#0006'; ctx.beginPath(); ctx.ellipse(bx, gY - lane * K + 2, sz * 0.42 * Math.max(0.4, 1 - y / 200), 5 * K, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = p.color; ctx.lineWidth = 2.5 * K * scale; ctx.globalAlpha = alpha * 0.8;
+  ctx.beginPath(); ctx.ellipse(bx, gY - lane * K + 2, sz * 0.36, 4.5 * K, 0, 0, 7); ctx.stroke(); ctx.globalAlpha = alpha;
   const bob = y > 0 ? 0 : -Math.abs(Math.sin(step)) * 6 * K * scale;
   const tilt = f & 2 ? Math.sin(performance.now() / 50) * 0.3 : y > 0 ? -0.15 : Math.sin(step * 2) * 0.05;
   ctx.save(); ctx.translate(bx, by + bob); ctx.rotate(tilt);
-  // colour saddle cloth
+  // team colour: a glowing ring at the feet and a pennant on the back
   ctx.fillStyle = p.color; ctx.strokeStyle = '#000a'; ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.roundRect(-sz * 0.18, -sz * 0.62, sz * 0.34, sz * 0.24, 4 * K); ctx.fill(); ctx.stroke();
-  ctx.scale(-1, 1);
+  ctx.beginPath(); ctx.moveTo(-sz * 0.28, -sz * 0.78); ctx.lineTo(-sz * 0.28, -sz * 0.35); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-sz * 0.28, -sz * 0.78); ctx.lineTo(-sz * 0.58, -sz * 0.7 + Math.sin(step * 2) * 3 * K); ctx.lineTo(-sz * 0.28, -sz * 0.6); ctx.fill(); ctx.stroke();
   ctx.font = `${sz}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",serif`; ctx.textAlign = 'center';
-  ctx.fillText(ANIMAL[p.animal] || '🐎', 0, 0);
+  ctx.fillText(HI(p.hero), 0, 0);
   ctx.restore();
   // effects
   const now = serverNow();
@@ -333,6 +469,8 @@ function frame(tms) {
   if (shake > 0) { ctx.translate((Math.random() - 0.5) * 10 * shake, (Math.random() - 0.5) * 10 * shake); shake = Math.max(0, shake - dt); }
   const live = S && (S.phase === 'race' || S.phase === 'countdown') && S.track;
   if (live && S.phase === 'race' && S.me?.racing && !me.finished) physics(dt);
+  // Keep telling the server we crossed the line until it has recorded it (a report can be dropped).
+  if (live && S.phase === 'race' && S.me?.racing && me.finished && S.me.finish == null && performance.now() - me.lastSend > 150) send();
   // Camera follows you, or the leader if you're watching.
   let focusX = 0;
   const pos = new Map();
@@ -366,6 +504,7 @@ function frame(tms) {
     ctx.globalAlpha = Math.min(1, q.life * 2); ctx.fillStyle = q.color;
     ctx.beginPath(); ctx.arc((q.x - camX) * K, gY - q.y * K, 3 * K, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
   }
+  drawWeather(t, theme());
   // dust behind you when running
   if (live && S.phase === 'race' && S.me?.racing && me.y === 0 && !me.finished && Math.random() < 0.4) particles.push({ x: me.x - 20, y: 2, vx: -60 - Math.random() * 60, vy: 40 + Math.random() * 60, life: 0.4, color: '#c8a070' });
   ctx.restore();
@@ -447,73 +586,120 @@ function renderPanel(v) {
   bindPanel();
 }
 function updatePanel(v) {
-  if (v.phase === 'lobby' || v.phase === 'results') {
-    const el = $('rcPlayers'); if (el) el.innerHTML = playersHTML(v);
-    const c = $('rcN'); if (c) c.textContent = v.players.length;
-  }
+  if (v.phase !== 'lobby' && v.phase !== 'results') return;
+  const el = $('rcPlayers'); if (el) el.innerHTML = playersHTML(v);
+  const c = $('rcN'); if (c) c.textContent = v.players.length;
+  for (const [id, fn] of [['rcHeroes', heroesHTML], ['rcSettings', settingsHTML]]) { const e = $(id); if (e) e.outerHTML = fn(v); }
+  const sb = $('startBtn'); if (sb && v.phase === 'lobby') sb.textContent = `⚔️ Start ${v.settings.rounds > 1 ? `series (${v.settings.rounds} races)` : 'race'}`;
+  bindPanel();
 }
 function playersHTML(v) {
-  return v.players.map(p => `<span class="qz-chip ${p.connected ? '' : 'off'} ${p.id === v.me.id ? 'me' : ''}" style="--h:0">
-    <i style="background:${p.color}">${ANIMAL[p.animal]}</i>${esc(p.name)}${v.isHost && p.id !== v.me.id ? `<button class="x" data-kick="${esc(p.id)}" title="Remove">×</button>` : ''}</span>`).join('');
+  return v.players.map(p => `<span class="qz-chip ${p.connected ? '' : 'off'} ${p.id === v.me.id ? 'me' : ''}" style="--h:0" title="${esc(HN(p.hero))}">
+    <i style="background:${p.color}">${HI(p.hero)}</i>${esc(p.name)}${v.isHost && p.id !== v.me.id ? `<button class="x" data-kick="${esc(p.id)}" title="Remove">×</button>` : ''}</span>`).join('');
 }
-function lookHTML(v) {
-  return `<div class="rc-look">
-    <div class="seg">${['horse', 'dog'].map(a => `<button data-animal="${a}" class="${v.me.animal === a ? 'on' : ''}">${ANIMAL[a]} ${a === 'horse' ? 'Horse' : 'Dog'}</button>`).join('')}</div>
-    <div class="rc-swatches">${v.colors.map(c => `<button data-color="${c}" class="${v.me.color === c ? 'on' : ''}" style="background:${c}" title="Colour"></button>`).join('')}</div></div>`;
+function heroesHTML(v) {
+  return `<div id="rcHeroes"><div class="rc-heroes">${Object.entries(v.heroes).map(([k, h]) => `<button class="rc-hero ${v.me.hero === k ? 'on' : ''}" data-hero="${k}" style="--c:${v.me.color}">
+      <span class="ic">${h.icon}</span><b>${esc(h.name)}</b><small><em>${esc(h.perk)}:</em> ${esc(h.desc)}</small></button>`).join('')}</div>
+    <div class="rc-swatches">${v.colors.map(c => `<button data-color="${c}" class="${v.me.color === c ? 'on' : ''}" style="background:${c}" title="Team colour"></button>`).join('')}</div></div>`;
+}
+const COURSE_HINT = { short: '~25s', medium: '~40s', long: '~65s' };
+function settingsHTML(v) {
+  const st = v.settings, locked = !v.isHost || (v.series && !v.series.done && v.phase !== 'lobby');
+  const seg = (key, opts) => `<div class="seg rc-seg">${opts.map(([val, label]) => `<button data-set="${key}" data-val="${val}" class="${String(st[key]) === String(val) ? 'on' : ''}" ${locked ? 'disabled' : ''}>${label}</button>`).join('')}</div>`;
+  return `<div id="rcSettings" class="rc-settings">
+    <h3>Course</h3>${seg('course', Object.entries(v.courses).map(([k, c]) => [k, `${c.name}<small>${COURSE_HINT[k]}</small>`]))}
+    <h3>Place</h3><div class="rc-places">${[...Object.entries(v.places), ['mix', { icon: '🎲', name: 'Mix', blurb: 'A different place every race' }]].map(([k, pl]) =>
+      `<button data-set="place" data-val="${k}" class="rc-place-card pl-${k} ${st.place === k ? 'on' : ''}" ${locked ? 'disabled' : ''} title="${esc(pl.blurb)}"><span>${pl.icon}</span><b>${esc(pl.name)}</b></button>`).join('')}</div>
+    <h3>Races in the series</h3>${seg('rounds', [1, 2, 3, 4, 5].map(n => [n, String(n)]))}
+    <p class="muted small">${st.rounds === 1 ? 'One race, fastest wins.' : `Points every race (1st 12, 2nd 10, 3rd 8…). Most points after ${st.rounds} races is the champion.`}</p>
+    ${locked && v.isHost ? '<p class="muted small">You can change these when the series ends.</p>' : ''}${!v.isHost ? '<p class="muted small">The host picks these.</p>' : ''}
+  </div>`;
 }
 function lobbyHTML(v) {
   return `<div class="rc-lobby glass">
     <div class="rc-lobby-main">
-      <h2>🏁 Derby Dash</h2>
+      <h2>⚔️ Hero Dash</h2>
       <ul class="rc-how">
-        <li><b>Tap RUN fast</b> (or <kbd>→</kbd>) to gallop faster. Stop tapping and you slow down.</li>
-        <li><b>JUMP</b> (<kbd>Space</kbd>) over hurdles 🚧 and rocks 🪨. Hit one and you stumble. Mud slows you.</li>
-        <li>Grab <b>✦ gems</b> for power-ups, then press <b>item</b> (<kbd>E</kbd>):<br>
+        <li><b>Tap RUN fast</b> (or <kbd>→</kbd>) to sprint. Stop tapping and you slow down.</li>
+        <li><b>JUMP</b> (<kbd>Space</kbd>) over barricades and boulders. Hit one and you're stunned. Mud, swamp, lava and snow slow you.</li>
+        <li>Grab <b>✦ runes</b> for power-ups, then press <b>item</b> (<kbd>E</kbd>):
           ⚡ Boost · 🛡️ Shield (blocks one hit or storm) · 🪽 Wings (float + double jump) · 🌩️ Storm (zaps everyone ahead of you)</li>
       </ul>
-      <h3>Your racer</h3>
-      ${lookHTML(v)}
+      <h3>Choose your hero</h3>
+      ${heroesHTML(v)}
     </div>
     <div class="rc-lobby-side">
       <div class="qz-invite"><input readonly value="${esc(inviteLink())}" id="inviteIn"><button class="btn" id="inviteCopy">Copy</button></div>
-      <div class="qz-pcount"><b id="rcN">${v.players.length}</b> / ${v.settings.maxPlayers} racers</div>
+      <div class="qz-pcount"><b id="rcN">${v.players.length}</b> / ${v.settings.maxPlayers} heroes</div>
       <div class="qz-chips" id="rcPlayers">${playersHTML(v)}</div>
-      ${v.isHost ? '<button class="btn primary wide shine" id="startBtn">🏁 Start race</button>' : '<p class="muted">Waiting for the host to start the race…</p>'}
+      ${settingsHTML(v)}
+      ${v.isHost ? `<button class="btn primary wide shine" id="startBtn">⚔️ Start ${v.settings.rounds > 1 ? `series (${v.settings.rounds} races)` : 'race'}</button>` : '<p class="muted">Waiting for the host to start…</p>'}
     </div></div>`;
 }
 const MEDAL = ['🥇', '🥈', '🥉'];
 function titleChip(b) { return b ? `<span class="qz-title-chip" style="--tc:${b.color}">${esc(b.title)}</span>` : ''; }
-function resultsHTML(v) {
-  const r = v.result; if (!r) return '';
-  const st = r.standings, badges = v.badges || {}, mine = st.find(s => s.id === v.me.id);
-  const w = st[0];
-  const top = st.slice(0, 3);
-  const podium = [top[1], top[0], top[2]].map((x, i) => !x ? '<div class="qz-pod empty"></div>' : `<div class="qz-pod p${x.place}" style="--d:${[0.6, 1.0, 0.3][i]}s">
-      <div class="who"><i class="av" style="background:${x.color}">${ANIMAL[x.animal]}</i><b>${esc(x.name)}</b><span>${x.time != null ? secs(x.time) : 'DNF'}</span></div>
-      <div class="col"><span class="qz-medal">${MEDAL[x.place - 1]}</span><span class="pl">${x.place}</span></div></div>`).join('');
-  const rows = st.map(x => `<tr class="${x.id === v.me.id ? 'me' : ''} ${x.place === 1 && x.time != null ? 'win' : ''}">
+const placeName = r => { const pl = S.places[r.place]; return pl ? `${pl.icon} ${pl.name}` : ''; };
+function podiumHTML(top, sub) {
+  return `<div class="qz-podium">${[top[1], top[0], top[2]].map((x, i) => !x ? '<div class="qz-pod empty"></div>' : `<div class="qz-pod p${x.place}" style="--d:${[0.6, 1.0, 0.3][i]}s">
+      <div class="who"><i class="av" style="background:${x.color}">${HI(x.hero)}</i><b>${esc(x.name)}</b><span>${sub(x)}</span></div>
+      <div class="col"><span class="qz-medal">${MEDAL[x.place - 1]}</span><span class="pl">${x.place}</span></div></div>`).join('')}</div>`;
+}
+function raceTable(v, rr, multi) {
+  const rows = rr.standings.map(x => `<tr class="${x.id === v.me.id ? 'me' : ''} ${x.place === 1 && x.time != null ? 'win' : ''}">
       <td class="place">${x.place <= 3 && x.time != null ? MEDAL[x.place - 1] : x.place}</td>
-      <td>${ANIMAL[x.animal]} <b>${esc(x.name)}</b> ${titleChip(badges[x.id])}</td>
-      <td>${x.time != null ? secs(x.time) : `DNF · ${Math.round(x.x / v.track.length * 100)}%`}</td><td>${x.hits}</td></tr>`).join('');
-  const b = mine && badges[mine.id];
+      <td>${HI(x.hero)} <b>${esc(x.name)}</b></td>
+      <td>${x.time != null ? secs(x.time) : `DNF · ${Math.round(x.x / rr.length * 100)}%`}</td><td>${x.hits}</td>${multi ? `<td>+${x.points}</td>` : ''}</tr>`).join('');
+  return `<table class="qz-table"><thead><tr><th>#</th><th>Hero</th><th>Time</th><th>Crashes</th>${multi ? '<th>Pts</th>' : ''}</tr></thead><tbody>${rows}</tbody></table>`;
+}
+function seriesTable(v, rows, badges = {}) {
+  return `<table class="qz-table"><thead><tr><th>#</th><th>Hero</th><th>Points</th><th>Wins</th><th>Best</th></tr></thead><tbody>${rows.map(x => `<tr class="${x.id === v.me.id ? 'me' : ''} ${x.place === 1 && x.points > 0 ? 'win' : ''}">
+      <td class="place">${x.place <= 3 && x.points > 0 ? MEDAL[x.place - 1] : x.place}</td><td>${HI(x.hero)} <b>${esc(x.name)}</b> ${titleChip(badges[x.id])}</td>
+      <td><b>${x.points}</b></td><td>${x.wins}</td><td>${x.time != null ? secs(x.time) : '–'}</td></tr>`).join('')}</tbody></table>`;
+}
+function resultsHTML(v) {
+  const rr = v.raceResult, se = v.series; if (!rr || !se) return '';
+  const multi = se.rounds > 1, look = `<div class="rc-look-wrap"><h3>Change your hero</h3>${heroesHTML(v)}</div>`;
+  if (!se.done) { // between races
+    const w = rr.standings[0], mine = rr.standings.find(s => s.id === v.me.id), myRow = se.table.find(s => s.id === v.me.id);
+    return `<div class="qz-final rc-results">
+      <div class="rc-inter glass">
+        <small>Race ${rr.race} of ${rr.rounds} · ${placeName(rr)}</small>
+        <h2>${w && w.time != null ? `🏁 ${HI(w.hero)} ${esc(w.name)} wins in ${secs(w.time)}` : 'Nobody finished'}</h2>
+        ${mine ? `<p>You finished <b>${ord(mine.place)}</b> (+${mine.points} pts) · you're <b>${ord(myRow.place)}</b> overall with ${myRow.points} pts</p>` : ''}
+        <div class="rc-next">Race ${rr.race + 1} starts in <b id="rcNext">…</b></div>
+        ${v.isHost ? '<button class="btn primary shine" id="startBtn">⚔️ Start now</button>' : ''}
+      </div>
+      <div class="glass qz-results"><h3>Series standings after ${rr.race} of ${rr.rounds}</h3>${seriesTable(v, se.table)}</div>
+      ${look}
+      <div class="glass qz-results"><h3>Race ${rr.race} results</h3>${raceTable(v, rr, true)}</div>
+    </div>`;
+  }
+  // series over
+  const r = v.result, st = r.standings, badges = v.badges || {}, mine = st.find(s => s.id === v.me.id), b = mine && badges[mine.id];
+  const w = st[0], won = mine && r.winners.includes(mine.id);
+  const champ = !r.winners.length ? '<div class="qz-champ none"><h2>Nobody finished</h2></div>'
+    : `<div class="qz-champ"><div class="crown">👑</div><small>${multi ? `Series champion · ${se.rounds} races` : `Race winner · ${placeName(rr)}`}</small><h2>${HI(w.hero)} ${esc(w.name)}</h2><span>${multi ? `${w.points} pts · ${w.wins} win${w.wins === 1 ? '' : 's'}` : secs(w.time)}</span></div>`;
   return `<div class="qz-final rc-results">
-    ${w && w.time != null ? `<div class="qz-champ"><div class="crown">👑</div><small>Race ${v.raceNo} winner</small><h2>${ANIMAL[w.animal]} ${esc(w.name)}</h2><span>${secs(w.time)}</span></div>`
-      : '<div class="qz-champ none"><h2>Nobody finished</h2></div>'}
-    <div class="qz-podium">${podium}</div>
-    ${mine ? `<div class="qz-mine big ${r.winners.includes(mine.id) ? 'won' : ''}">${r.winners.includes(mine.id) ? '<div class="qz-youwon">🏆 You won the race!</div>' : `You finished <b>${ord(mine.place)}</b> of ${st.length}`}
-      <div class="qz-mine-sub">${mine.time != null ? secs(mine.time) : 'Did not finish'} · ${mine.hits} crash${mine.hits === 1 ? '' : 'es'}${b ? ' · ' + titleChip(b) : ''}</div>
+    ${champ}
+    ${podiumHTML(st.slice(0, 3), x => multi ? `${x.points} pts` : x.time != null ? secs(x.time) : 'DNF')}
+    ${mine ? `<div class="qz-mine big ${won ? 'won' : ''}">${won ? `<div class="qz-youwon">🏆 You won the ${multi ? 'series' : 'race'}!</div>` : `You finished <b>${ord(mine.place)}</b> of ${st.length}`}
+      <div class="qz-mine-sub">${multi ? `${mine.points} pts · ${mine.wins} race win${mine.wins === 1 ? '' : 's'}` : mine.time != null ? secs(mine.time) : 'Did not finish'}${b ? ' · ' + titleChip(b) : ''}</div>
       ${b && b.promoted ? `<div class="qz-promo">⬆ New title unlocked: <b>${esc(b.promoted)}</b></div>` : ''}</div>` : ''}
-    <div class="rc-again">${v.isHost ? '<button class="btn primary shine" id="startBtn">🏁 Race again</button>' : '<p class="muted">Waiting for the host to start the next race…</p>'}</div>
-    <div class="rc-look-wrap"><h3>Change your racer</h3>${lookHTML(v)}</div>
-    <div class="glass qz-results"><h3>Results</h3><table class="qz-table"><thead><tr><th>#</th><th>Racer</th><th>Time</th><th>Crashes</th></tr></thead><tbody>${rows}</tbody></table>
-      <p class="muted small">${v.counted ? 'Wins and podiums are saved to the Derby Hall of Fame.' : 'Race with 2 or more players to count toward the Derby Hall of Fame.'}
-      <a href="/leaderboard#race" target="_blank">🏆 Derby Hall of Fame</a></p></div>
+    <div class="rc-again">${v.isHost ? `<button class="btn primary shine" id="startBtn">⚔️ ${multi ? 'New series' : 'Race again'}</button>` : '<p class="muted">Waiting for the host to start the next one…</p>'}</div>
+    ${v.isHost ? `<div class="glass rc-host-set">${settingsHTML(v)}</div>` : ''}
+    ${look}
+    ${multi ? `<div class="glass qz-results"><h3>Final standings</h3>${seriesTable(v, st, badges)}</div>` : ''}
+    <div class="glass qz-results"><h3>${multi ? `Race ${rr.race} results` : 'Results'}</h3>${multi ? raceTable(v, rr, true) : raceTable(v, rr, false)}
+      <p class="muted small">${v.counted ? `${multi ? 'Series' : 'Race'} wins and podiums are saved to the Hero Dash Hall of Fame.` : 'Play with 2 or more heroes to count toward the Hall of Fame.'}
+      <a href="/leaderboard#race" target="_blank">🏆 Hall of Fame</a></p></div>
   </div>`;
 }
+setInterval(() => { const e = $('rcNext'); if (e && S?.nextAt) e.textContent = Math.max(0, Math.ceil((S.nextAt - serverNow()) / 1000)) + 's'; }, 250);
 function bindPanel() {
   const p = $('panel');
-  p.querySelectorAll('[data-animal]').forEach(b => b.onclick = () => socket.emit('race:look', { animal: b.dataset.animal }));
+  p.querySelectorAll('[data-hero]').forEach(b => b.onclick = () => socket.emit('race:look', { hero: b.dataset.hero }));
   p.querySelectorAll('[data-color]').forEach(b => b.onclick = () => socket.emit('race:look', { color: b.dataset.color }));
+  p.querySelectorAll('[data-set]').forEach(b => b.onclick = () => socket.emit('race:settings', { [b.dataset.set]: b.dataset.val }));
   if ($('startBtn')) $('startBtn').onclick = () => socket.emit('host:start');
   if ($('inviteCopy')) { $('inviteCopy').onclick = copyInvite; $('inviteIn').onclick = e => e.target.select(); }
 }
@@ -521,31 +707,30 @@ document.addEventListener('click', e => {
   const k = e.target.closest('[data-kick]');
   if (k && S?.isHost) { const p = S.players.find(x => x.id === k.dataset.kick); if (p && confirm(`Remove ${p.name}?`)) socket.emit('host:kick', p.id); }
 });
-// Looks change via state, so re-render the panel's look picker when it does.
-const _update = updatePanel;
-updatePanel = v => {
-  _update(v);
-  const look = document.querySelector('.rc-look');
-  if (look) { look.outerHTML = lookHTML(v); bindPanel(); }
-};
 
 // ---------- winner announcement ----------
 function announce(v) {
-  const r = v.result, w = r?.standings[0];
+  const se = v.series, rr = v.raceResult; if (!se || !rr) return;
+  const final = se.done, multi = se.rounds > 1;
+  const w = final ? v.result.standings[0] : rr.standings[0];
   if (!w) return;
+  const ok = final ? v.result.winners.length > 0 : w.time != null;
+  const mine = w.id === v.me.id && ok;
+  const label = final && multi ? `Series champion · ${se.rounds} races` : `Race ${rr.race}${multi ? ' of ' + se.rounds : ''} winner`;
+  const sub = final && multi ? `${w.points} pts` : secs(w.time ?? 0);
   const ov = document.createElement('div');
   ov.className = 'qz-announce';
-  const mine = r.winners.includes(v.me.id);
-  ov.innerHTML = `<div class="stage1"><small>Race ${v.raceNo}</small><h2>And the winner is<span class="dots"><i>.</i><i>.</i><i>.</i></span></h2></div>
-    <div class="stage2">${w.time != null ? `<div class="crown">👑</div><small>Derby champion</small><h1>${ANIMAL[w.animal]} ${esc(w.name)}</h1><span class="pts">${secs(w.time)}</span>
+  ov.innerHTML = `<div class="stage1"><small>${final && multi ? 'After ' + se.rounds + ' races' : placeName(rr)}</small><h2>${final && multi ? 'And the champion is' : 'And the winner is'}<span class="dots"><i>.</i><i>.</i><i>.</i></span></h2></div>
+    <div class="stage2">${ok ? `<div class="crown">👑</div><small>${label}</small><h1>${HI(w.hero)} ${esc(w.name)}</h1><span class="pts">${sub}</span>
       ${mine ? '<div class="qz-youwon">🏆 That\'s you! Congratulations!</div>' : ''}` : '<h1>Nobody finished</h1>'}
-      <button class="btn primary shine">See results</button></div>`;
+      <button class="btn primary shine">${final ? 'See results' : 'Standings'}</button></div>`;
   document.body.appendChild(ov);
-  for (let i = 0; i < 18; i++) tone(140 + (i % 2) * 20, 0.05, 'triangle', 0.05 + i * 0.004, i * 0.11);
-  setTimeout(() => { ov.classList.add('go'); sfx.finish(); }, 2100);
+  const lead = final ? 2100 : 1300;
+  for (let i = 0; i < (final ? 18 : 10); i++) tone(140 + (i % 2) * 20, 0.05, 'triangle', 0.05 + i * 0.004, i * 0.11);
+  setTimeout(() => { ov.classList.add('go'); sfx.finish(); }, lead);
   const close = () => { ov.classList.add('out'); setTimeout(() => ov.remove(), 500); };
   ov.querySelector('button').onclick = close;
-  setTimeout(() => ov.isConnected && close(), 7500);
+  setTimeout(() => ov.isConnected && close(), final ? 7500 : 4800);
 }
 
 requestAnimationFrame(frame);

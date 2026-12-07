@@ -18,7 +18,7 @@
       <svg viewBox="0 0 24 24" class="bolt"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>
       <span>HASTE<em>CASINO</em></span>
     </div>
-    <p class="tag">Enter the arena. Poker, Lucky 9, Blackjack, Baccarat, quiz battles and Derby Dash races with your friends.<br>Climb the ranks from Recruit to Eternal.</p>
+    <p class="tag">Enter the arena. Poker, Lucky 9, Blackjack, Baccarat, quiz battles and Hero Dash races with your friends.<br>Climb the ranks from Recruit to Eternal.</p>
 
     <h2 class="section-title">Choose your game</h2>
     <div class="game-pick" id="gamePick">
@@ -27,7 +27,7 @@
       <button class="gp" data-g="blackjack"><div class="gp-art art-blackjack"><span>21</span></div><b>Blackjack</b><small>Beat the dealer without busting</small></button>
       <button class="gp" data-g="baccarat"><div class="gp-art art-baccarat"><span>P·B</span></div><b>Baccarat</b><small>Bet Player, Banker or Tie</small></button>
       <button class="gp" data-g="quiz"><div class="gp-art art-quiz"><span>?!</span></div><b>Quiz Battle</b><small>Your questions · up to 30 players</small></button>
-      <button class="gp" data-g="race"><div class="gp-art art-race"><span>🏇</span></div><b>Derby Dash</b><small>Run, jump, power-ups · 30 players</small></button>
+      <button class="gp" data-g="race"><div class="gp-art art-race"><span>⚔️</span></div><b>Hero Dash</b><small>Pick a hero, run, jump, runes · 30 players</small></button>
     </div>
 
     <div class="lobby-grid">
@@ -48,11 +48,6 @@
           <label>Quiz title <input id="quizTitle" maxlength="60" placeholder="e.g. Friday Night Trivia"></label>
           <p class="note">You'll add your questions and pictures on the next screen, while friends join with the link.</p>
         </div>
-        <div class="hidden" id="raceFields">
-          <label>Racers start as</label>
-          <div class="seg race-kind" id="raceKind"><button type="button" class="on" data-k="horse">🐎 Horses</button><button type="button" data-k="dog">🐕 Dogs</button></div>
-          <p class="note">Everyone can switch between horse and dog, and pick a colour, before each race.</p>
-        </div>
         <label id="dealerLabel">Your dealer</label>
         <div class="dealer-pick" id="dealerPick">
           <button type="button" class="dp on" data-d="lyra"><div class="dp-art" id="artLyra"></div><span>Lyra</span></button>
@@ -67,7 +62,7 @@
           <label>Invite link or code <input id="code" required placeholder="paste link here"></label>
           <button class="btn wide" type="submit">Join</button>
         </form>
-        <h2 style="margin-top:24px" class="top-head">🏆 Top players <span class="lb-tabs mini"><button class="lb-tab on" data-t="casino" type="button">Casino</button><button class="lb-tab" data-t="quiz" type="button">Quiz</button><button class="lb-tab" data-t="race" type="button">Derby</button></span></h2>
+        <h2 style="margin-top:24px" class="top-head">🏆 Top players <span class="lb-tabs mini"><button class="lb-tab on" data-t="casino" type="button">Casino</button><button class="lb-tab" data-t="quiz" type="button">Quiz</button><button class="lb-tab" data-t="race" type="button">Hero Dash</button></span></h2>
         <div id="top5" class="top5"><p class="note">No ranked games yet. Be the first!</p></div>
         <a class="btn wide" href="/leaderboard" style="margin-top:10px">View full leaderboard</a>
       </div>
@@ -92,13 +87,10 @@
     $('bankFields').classList.toggle('hidden', game === 'holdem' || game === 'quiz');
     $('bankFields').classList.toggle('hidden', game === 'holdem' || game === 'quiz' || game === 'race');
     $('quizFields').classList.toggle('hidden', game !== 'quiz');
-    $('raceFields').classList.toggle('hidden', game !== 'race');
     const party = game === 'quiz' || game === 'race';
     $('dealerPick').classList.toggle('hidden', party);
     $('dealerLabel').classList.toggle('hidden', party);
   }
-  let raceKind = 'horse';
-  $('raceKind').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; raceKind = b.dataset.k; $('raceKind').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); };
   $('gamePick').onclick = e => { const b = e.target.closest('.gp'); if (b) { game = b.dataset.g; pick(); } };
   $('dealerPick').onclick = e => { const b = e.target.closest('.dp'); if (b) { dealer = b.dataset.d; pick(); } };
   pick();
@@ -110,7 +102,7 @@
     const body = game === 'holdem'
       ? { sb: $('sb').value, bb: $('bb').value, startingStack: $('stack').value }
       : game === 'quiz' ? { title: $('quizTitle').value.trim() }
-      : game === 'race' ? { kind: raceKind }
+      : game === 'race' ? {}
       : { minBet: $('minBet').value, maxBet: $('maxBet').value, startingStack: $('bankStack').value };
     const r = await fetch('/api/create', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },

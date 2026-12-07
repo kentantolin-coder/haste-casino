@@ -11,8 +11,8 @@ Play chips only. There is no real money anywhere in the app.
 - **Quiz Battle**: the host writes the questions (multiple choice, true/false or type-the-answer) and can add pictures.
   Up to 30 players answer on their phones. Faster correct answers score more, streaks add a bonus, and the game
   shows a leaderboard after each question and a podium at the end.
-- **Derby Dash**: a side-scrolling horse or dog race for up to 30 players. Everyone steers their own runner:
-  tap to gallop, jump the hurdles and rocks, and grab gems for power-ups.
+- **Hero Dash**: a side-scrolling race for up to 30 players in a fantasy arena style. Everyone picks a hero and steers
+  them: tap to sprint, jump obstacles, and grab runes for power-ups. Races can be one-offs or a series of up to 5.
 
 ## Quiz tips
 - Create a Quiz Battle table, then build the quiz on the next screen while friends join with the invite link.
@@ -26,15 +26,24 @@ Play chips only. There is no real money anywhere in the app.
   Only quizzes with 2 or more players count.
 - Quizzes live in server memory and your browser keeps a copy. Use **Export** to save a quiz as a file and **Import** to load it into a new table.
 
-## Derby Dash
+## Hero Dash
 - **Run**: tap the RUN button fast, or tap → / D. Every tap adds speed, and you slow down when you stop.
-- **Jump**: the JUMP button, Space, ↑ or W. Hurdles and rocks make you stumble; mud slows you down.
-- **Power-ups**: gems give you one item at a time. Use it with the item button, E or Shift.
-  ⚡ Boost (top speed), 🛡️ Shield (ignores one crash or storm), 🪽 Wings (float, and double jump),
-  🌩️ Storm (slows everyone ahead of you). Runners further back get better items.
-- Each player picks horse or dog and a colour. The host starts each race (button or Enter).
-- The race ends when everyone crosses, 20 seconds after the winner finishes, or after 2½ minutes.
-- Wins and podiums go into the Derby Hall of Fame (`/leaderboard#race`), with titles from Rookie to Legend of the Track.
+- **Jump**: the JUMP button, Space, ↑ or W. Barricades and boulders stun you; mud, swamp, lava and snow slow you down.
+- **Power-ups**: runes give you one item at a time. Use it with the item button, E or Shift.
+  ⚡ Boost, 🛡️ Shield (ignores one crash or storm), 🪽 Wings (float, and double jump), 🌩️ Storm (slows everyone ahead).
+  Runners further back get better items.
+- **Heroes** (all original), each with one perk: Grove Ranger (jumps higher), Veil Assassin (shorter stuns),
+  Arcane Sage (power-ups last longer), Stonehide Brute (barely slowed by mud), Blood Count (immune to storms),
+  Storm Djinn (storms last twice as long), Swift Duelist (more speed per tap), Coral Siren (speed fades slower),
+  Dawn Paladin (starts with a shield), Grave Revenant (starts holding a power-up).
+- **The host picks**:
+  - the course: Short (~25s), Medium (~40s) or Long (~65s)
+  - the place: Sunfall Arena, Verdant Jungle, Ember Rift, Frostpeak Pass, or Mix for a different place each race
+  - how many races are in the series: 1 to 5
+- **Series**: every race gives points (12, 10, 8, 7, 6, 5, 4, 3, 2, then 1 for any finisher). The next race starts
+  15 seconds after the last one, or sooner if the host taps Start now. Most points at the end is the champion.
+- A race ends when everyone crosses the line, 20 seconds after the winner finishes, or when time runs out.
+- Series winners go into the Hall of Fame (`/leaderboard#race`), with titles from Rookie to Legend of the Track.
 
 ## Dealers and ranks
 - The host picks the dealer: **Lyra** or **Raprap**. The dealer announces each round in a speech bubble.
