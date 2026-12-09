@@ -79,7 +79,7 @@ function keyOf(v) {
   const k = [v.phase, v.round];
   if (v.phase === 'lobby' || v.phase === 'final') return k.join('|') + (v.type === 'caption' ? '|' + (v.images || []).join(',') : '');
   if (v.type === 'oddone') k.push(v.turnNo, v.myVote, v.wordOptions ? 1 : 0);
-  if (v.type === 'telephone') k.push(v.step, v.task && v.task.submitted, v.rp && `${v.rp.chain}.${v.rp.idx}`, v.chain && v.chain.entries.map(e => e.likes).join(','));
+  if (v.type === 'telephone') k.push(v.step, v.task && v.task.submitted, v.rp && `${v.rp.chain}.${v.rp.idx}`);
   if (['fib', 'caption'].includes(v.type)) k.push(v.myText != null, v.myPick);
   if (v.type === 'hive') k.push(v.myText != null, v.groups && v.groups.map(g => g.n).join(','));
   if (v.type === 'whosaid') k.push(!!v.mine, v.myGuess);
@@ -114,6 +114,15 @@ function update() {
     + (S.players.some(p => !p.playing && p.connected) ? `<p class="muted small">Watching: ${S.players.filter(p => !p.playing && p.connected).map(p => esc(p.name)).join(', ')}</p>` : '');
   const bar = $('plBar');
   if (bar) bar.innerHTML = barText(wait);
+  // likes change in place, so the replay does not flash on every 👍
+  if (S.type === 'telephone' && S.chain) for (const e of S.chain.entries) {
+    const el = document.querySelector(`[data-entry="${S.chain.chain}:${e.idx}"] .pl-entry-by`);
+    if (!el) continue;
+    const b = el.querySelector('.pl-like'), m = el.querySelector('.pl-likes');
+    if (b) { b.textContent = `👍 ${e.likes || ''}`; if (e.liked) { b.classList.add('on'); b.disabled = true; } }
+    if (m) m.textContent = `👍 ${e.likes}`;
+    else if (e.mine && e.likes) el.insertAdjacentHTML('beforeend', `<span class="pl-likes">👍 ${e.likes}</span>`);
+  }
 }
 const showGains = () => ['reveal', 'replay'].includes(S.phase);
 function doneList() {
@@ -270,9 +279,9 @@ const VIEWS = {
     return `${card}<div class="pl-reveal good">${avatar(pOf(it.by), 'big')}<small>It was</small><h2>${esc(it.name)}</h2><p>${right.length ? `Guessed by ${right.map(esc).join(', ')}` : 'Nobody guessed it!'}</p></div>${gainsLine()}`;
   },
 };
-function entryHTML(chain, e, fresh) {
-  const like = e.mine ? '' : `<button class="pl-like ${e.liked ? 'on' : ''}" ${e.liked ? 'disabled' : `data-like="${chain}:${e.idx}"`}>👍 ${e.likes || ''}</button>`;
-  return `<div class="pl-entry ${fresh ? 'fresh' : ''}"><div class="pl-entry-by">${avatar(pOf(e.by))}<b>${esc(e.name)}</b><small>${e.idx === 0 ? 'wrote' : e.kind === 'draw' ? 'drew' : 'guessed'}</small>${like}${e.mine && e.likes ? `<span class="pl-likes">👍 ${e.likes}</span>` : ''}</div>
+function entryHTML(chain, e, fresh, still) {
+  const like = still ? (e.likes ? `<span class="pl-likes">👍 ${e.likes}</span>` : '') : e.mine ? '' : `<button class="pl-like ${e.liked ? 'on' : ''}" ${e.liked ? 'disabled' : `data-like="${chain}:${e.idx}"`}>👍 ${e.likes || ''}</button>`;
+  return `<div class="pl-entry ${fresh ? 'fresh' : ''}" data-entry="${chain}:${e.idx}"><div class="pl-entry-by">${avatar(pOf(e.by))}<b>${esc(e.name)}</b><small>${e.idx === 0 ? 'wrote' : e.kind === 'draw' ? 'drew' : 'guessed'}</small>${like}${!still && e.mine && e.likes ? `<span class="pl-likes">👍 ${e.likes}</span>` : ''}</div>
     ${e.kind === 'draw' ? `<canvas class="pl-drawing" data-draw="${chain}:${e.idx}"></canvas>` : `<div class="pl-entry-text">${esc(e.text)}</div>`}</div>`;
 }
 const BINDS = {
@@ -365,7 +374,7 @@ function shrink(file) {
 function finalHTML() {
   const r = S.result, st = r.standings, badges = S.badges || {}, mine = st.find(s => s.id === S.me.id), b = mine && badges[mine.id], won = r.winners.includes(S.me.id);
   const champ = r.winners.length ? `<div class="qz-champ"><div class="crown">👑</div><small>${esc(S.title)} champion</small><h2>${esc(st.filter(s => s.place === 1).map(s => s.name).join(' & '))}</h2><span>${st[0].score} points</span></div>` : '<div class="qz-champ none"><h2>No winner this time</h2></div>';
-  const album = S.type === 'telephone' && S.chains ? `<div class="glass pl-album"><h3>📖 All the chains</h3>${S.chains.map(ch => `<div class="pl-album-chain"><h4>${esc(ch.owner)}'s chain</h4><div class="pl-chain row">${ch.entries.map(e => entryHTML(ch.chain, e, false)).join('')}</div></div>`).join('')}</div>` : '';
+  const album = S.type === 'telephone' && S.chains ? `<div class="glass pl-album"><h3>📖 All the chains</h3>${S.chains.map(ch => `<div class="pl-album-chain"><h4>${esc(ch.owner)}'s chain</h4><div class="pl-chain row">${ch.entries.map(e => entryHTML(ch.chain, e, false, true)).join('')}</div></div>`).join('')}</div>` : '';
   return `<div class="qz-final">
     ${champ}
     ${Party.podiumHTML(st.slice(0, 3), x => `${x.score} pts`)}
