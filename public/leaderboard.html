@@ -14,7 +14,7 @@
   <main class="hero wide">
     <a class="logo" href="/"><svg viewBox="0 0 24 24" class="bolt"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg><span>HASTE<em>CASINO</em></span></a>
     <h1 class="board-title">Hall of Champions</h1>
-    <div class="lb-tabs"><button class="lb-tab on" data-t="casino">🃏 Casino</button><button class="lb-tab" data-t="quiz">❓ Quiz</button><button class="lb-tab" data-t="race">⚔️ Hero Dash</button><button class="lb-tab" data-t="bingo">🎱 Bingo</button><button class="lb-tab" data-t="sketch">🎨 Sketch</button><button class="lb-tab" data-t="royale">👑 Royale</button></div>
+    <div class="lb-tabs"><button class="lb-tab on" data-t="casino">🃏 Casino</button><button class="lb-tab" data-t="quiz">❓ Quiz</button><button class="lb-tab" data-t="race">⚔️ Hero Dash</button><button class="lb-tab" data-t="bingo">🎱 Bingo</button><button class="lb-tab" data-t="sketch">🎨 Sketch</button><button class="lb-tab" data-t="royale">👑 Royale</button><button class="lb-tab" data-t="oddone">🕵️ Odd One Out</button><button class="lb-tab" data-t="telephone">📞 Draw &amp; Pass</button><button class="lb-tab" data-t="fib">🤥 Fib Finder</button><button class="lb-tab" data-t="caption">😂 Caption It</button><button class="lb-tab" data-t="hive">🧠 Hive Mind</button><button class="lb-tab" data-t="whosaid">🎤 Who Said That?</button><button class="lb-tab" data-t="dice">🎲 Liar's Dice</button></div>
     <section id="casinoTab">
       <p class="tag">Every round you play moves your rating. Win big against the table's stakes to climb.</p>
       <div class="tiers" id="tiers"></div>
@@ -61,6 +61,62 @@
         <tbody><tr><td colspan="8" class="note">Loading…</td></tr></tbody></table></div>
       <p class="hint">Only tournaments with 2 or more players count.</p>
     </section>
+    <section id="oddoneTab" class="hidden">
+      <p class="tag">Win Odd One Out games to earn titles. Ranked by wins, then podium finishes, then total points.</p>
+      <div class="tiers" id="oddoneTitles"></div>
+      <div class="glass"><table class="lb-table" id="oddoneBoard">
+        <thead><tr><th>#</th><th>Player</th><th>Title</th><th>Wins</th><th>Podiums</th><th>Games</th><th>Win %</th><th>Total points</th></tr></thead>
+        <tbody><tr><td colspan="8" class="note">Loading…</td></tr></tbody></table></div>
+      <p class="hint">Only games with 2 or more players count.</p>
+    </section>
+    <section id="telephoneTab" class="hidden">
+      <p class="tag">Win Draw &amp; Pass games to earn titles. Ranked by wins, then podium finishes, then total points.</p>
+      <div class="tiers" id="telephoneTitles"></div>
+      <div class="glass"><table class="lb-table" id="telephoneBoard">
+        <thead><tr><th>#</th><th>Player</th><th>Title</th><th>Wins</th><th>Podiums</th><th>Games</th><th>Win %</th><th>Total points</th></tr></thead>
+        <tbody><tr><td colspan="8" class="note">Loading…</td></tr></tbody></table></div>
+      <p class="hint">Only games with 2 or more players count.</p>
+    </section>
+    <section id="fibTab" class="hidden">
+      <p class="tag">Win Fib Finder games to earn titles. Ranked by wins, then podium finishes, then total points.</p>
+      <div class="tiers" id="fibTitles"></div>
+      <div class="glass"><table class="lb-table" id="fibBoard">
+        <thead><tr><th>#</th><th>Player</th><th>Title</th><th>Wins</th><th>Podiums</th><th>Games</th><th>Win %</th><th>Total points</th></tr></thead>
+        <tbody><tr><td colspan="8" class="note">Loading…</td></tr></tbody></table></div>
+      <p class="hint">Only games with 2 or more players count.</p>
+    </section>
+    <section id="captionTab" class="hidden">
+      <p class="tag">Win Caption It games to earn titles. Ranked by wins, then podium finishes, then total points.</p>
+      <div class="tiers" id="captionTitles"></div>
+      <div class="glass"><table class="lb-table" id="captionBoard">
+        <thead><tr><th>#</th><th>Player</th><th>Title</th><th>Wins</th><th>Podiums</th><th>Games</th><th>Win %</th><th>Total points</th></tr></thead>
+        <tbody><tr><td colspan="8" class="note">Loading…</td></tr></tbody></table></div>
+      <p class="hint">Only games with 2 or more players count.</p>
+    </section>
+    <section id="hiveTab" class="hidden">
+      <p class="tag">Win Hive Mind games to earn titles. Ranked by wins, then podium finishes, then total points.</p>
+      <div class="tiers" id="hiveTitles"></div>
+      <div class="glass"><table class="lb-table" id="hiveBoard">
+        <thead><tr><th>#</th><th>Player</th><th>Title</th><th>Wins</th><th>Podiums</th><th>Games</th><th>Win %</th><th>Total points</th></tr></thead>
+        <tbody><tr><td colspan="8" class="note">Loading…</td></tr></tbody></table></div>
+      <p class="hint">Only games with 2 or more players count.</p>
+    </section>
+    <section id="whosaidTab" class="hidden">
+      <p class="tag">Win Who Said That? games to earn titles. Ranked by wins, then podium finishes, then total points.</p>
+      <div class="tiers" id="whosaidTitles"></div>
+      <div class="glass"><table class="lb-table" id="whosaidBoard">
+        <thead><tr><th>#</th><th>Player</th><th>Title</th><th>Wins</th><th>Podiums</th><th>Games</th><th>Win %</th><th>Total points</th></tr></thead>
+        <tbody><tr><td colspan="8" class="note">Loading…</td></tr></tbody></table></div>
+      <p class="hint">Only games with 2 or more players count.</p>
+    </section>
+    <section id="diceTab" class="hidden">
+      <p class="tag">Win Liar's Dice games to earn titles. Ranked by wins, then podium finishes, then players outlasted.</p>
+      <div class="tiers" id="diceTitles"></div>
+      <div class="glass"><table class="lb-table" id="diceBoard">
+        <thead><tr><th>#</th><th>Player</th><th>Title</th><th>Wins</th><th>Podiums</th><th>Games</th><th>Win %</th><th>Players outlasted</th></tr></thead>
+        <tbody><tr><td colspan="8" class="note">Loading…</td></tr></tbody></table></div>
+      <p class="hint">Only games with 2 or more players count. Bots never count.</p>
+    </section>
     <section id="quizTab" class="hidden">
       <p class="tag">Win Quiz Battles to earn titles. Ranked by wins, then podium finishes, then total points.</p>
       <div class="tiers" id="quizTitles"></div>
@@ -79,16 +135,18 @@
   const fmt = n => Number(n).toLocaleString();
   const GAME = { holdem: "Hold'em", lucky9: 'Lucky 9', blackjack: 'Blackjack', baccarat: 'Baccarat' };
   const shield = c => `<svg viewBox="0 0 24 26" width="26" height="28"><path d="M12 1 22 5v8c0 6-4.5 10.5-10 12C6.5 23.5 2 19 2 13V5z" fill="${c}" stroke="#0008" stroke-width="1.2"/><path d="M12 4.5 19 7.3v5.8c0 4.4-3.1 7.8-7 9-3.9-1.2-7-4.6-7-9V7.3z" fill="#0004"/><path d="M12 8l1.6 3.3 3.6.5-2.6 2.5.6 3.6L12 16.2l-3.2 1.7.6-3.6-2.6-2.5 3.6-.5z" fill="#fff" opacity=".92"/></svg>`;
+  const NEWK = ['oddone', 'telephone', 'fib', 'caption', 'hive', 'whosaid', 'dice'];
   const tabs = t => {
     document.querySelectorAll('.lb-tab').forEach(b => b.classList.toggle('on', b.dataset.t === t));
     document.getElementById('casinoTab').classList.toggle('hidden', t !== 'casino');
     document.getElementById('quizTab').classList.toggle('hidden', t !== 'quiz');
-    for (const k of ['race', 'bingo', 'sketch', 'royale']) document.getElementById(k + 'Tab').classList.toggle('hidden', t !== k);
+    for (const k of ['race', 'bingo', 'sketch', 'royale', ...NEWK]) document.getElementById(k + 'Tab').classList.toggle('hidden', t !== k);
     history.replaceState(null, '', t === 'casino' ? '#' : '#' + t);
   };
   document.querySelector('.lb-tabs').onclick = e => { const b = e.target.closest('.lb-tab'); if (b) tabs(b.dataset.t); };
-  tabs(['#quiz', '#race', '#bingo', '#sketch', '#royale'].includes(location.hash) ? location.hash.slice(1) : 'casino');
-  fetch('/api/leaderboard').then(r => r.json()).then(({ players, tiers, quiz, quizTitles, race, raceTitles, bingo, bingoTitles, sketch, sketchTitles, royale, royaleTitles }) => {
+  tabs(['#quiz', '#race', '#bingo', '#sketch', '#royale', ...NEWK.map(k => '#' + k)].includes(location.hash) ? location.hash.slice(1) : 'casino');
+  fetch('/api/leaderboard').then(r => r.json()).then(all => {
+    const { players, tiers, quiz, quizTitles, race, raceTitles, bingo, bingoTitles, sketch, sketchTitles, royale, royaleTitles } = all;
     const titles = (id, list) => { document.getElementById(id).innerHTML = list.map(t => `<div class="tier">${shield(t.color)}<b>${t.name}</b><small>${t.min} win${t.min === 1 ? '' : 's'}</small></div>`).join(''); };
     const rows = (id, list, cols, empty, extra) => { document.querySelector(`#${id} tbody`).innerHTML = !list.length ? `<tr><td colspan="${cols}" class="note">${empty}</td></tr>` : list.map(p => `<tr class="${p.place <= 3 ? 'top top' + p.place : ''}">
       <td class="place">${p.place <= 3 ? ['🥇', '🥈', '🥉'][p.place - 1] : p.place}</td><td><b>${esc(p.name)}</b></td>
@@ -96,6 +154,7 @@
       <td class="mmr">${fmt(p.wins)}</td><td>${fmt(p.podiums)}</td><td>${fmt(p.games)}</td><td>${p.winRate}%</td>${extra(p)}</tr>`).join(''); };
     titles('bingoTitles', bingoTitles); rows('bingoBoard', bingo, 8, 'No bingo games yet. Host one!', p => `<td>${fmt(p.points)}</td>`);
     titles('royaleTitles', royaleTitles); rows('royaleBoard', royale, 8, 'No tournaments yet. Host one!', p => `<td>${fmt(p.points)}</td>`);
+    for (const k of NEWK) { titles(k + 'Titles', all[k + 'Titles'] || []); rows(k + 'Board', all[k] || [], 8, 'Nothing yet. Host one!', p => `<td>${fmt(p.points)}</td>`); }
     titles('sketchTitles', sketchTitles); rows('sketchBoard', sketch, 9, 'No sketch games yet. Host one!', p => `<td>${fmt(p.best)}</td><td>${fmt(p.points)}</td>`);
     document.getElementById('raceTitles').innerHTML = raceTitles.map(t => `<div class="tier">${shield(t.color)}<b>${t.name}</b><small>${t.min} win${t.min === 1 ? '' : 's'}</small></div>`).join('');
     document.querySelector('#raceBoard tbody').innerHTML = !race.length ? '<tr><td colspan="8" class="note">No races yet. Host one!</td></tr>' : race.map(p => `<tr class="${p.place <= 3 ? 'top top' + p.place : ''}">

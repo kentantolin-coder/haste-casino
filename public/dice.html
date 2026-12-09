@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Liar's Dice · Haste Casino</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%23e9b44c' d='M13 2 4 14h6l-1 8 9-12h-6z'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;900&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="quiz-page dice-page">
+  <div class="bg-glow"></div>
+  <header class="topbar qz-top">
+    <a class="logo" href="/"><svg viewBox="0 0 24 24" class="bolt"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg><span>HASTE<em>CASINO</em></span></a>
+    <div class="pill stakes">🎲 Liar's Dice</div>
+    <div class="pill dim" id="dcRound"></div>
+    <div class="pill dim" id="ptCount"></div>
+    <div class="top-actions">
+      <a class="btn ghost" href="/leaderboard#dice" target="_blank">🏆 <span>Ranks</span></a>
+      <button class="btn ghost" id="copyLink">🔗 <span>Invite</span></button>
+      <button class="btn ghost" id="soundBtn">🔊</button>
+    </div>
+  </header>
+  <main class="dc-main" id="stage"></main>
+  <div class="toast hidden" id="toast"></div>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/party.js"></script>
+<script src="/dealer.js"></script>
+<script src="/dice.js"></script>
+</body>
+</html>

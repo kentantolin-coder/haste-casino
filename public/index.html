@@ -26,10 +26,18 @@
       <button class="gp" data-g="lucky9"><div class="gp-art art-lucky9"><span>9</span></div><b>Lucky 9</b><small>Closest to 9 beats the banker</small></button>
       <button class="gp" data-g="blackjack"><div class="gp-art art-blackjack"><span>21</span></div><b>Blackjack</b><small>Beat the dealer without busting</small></button>
       <button class="gp" data-g="baccarat"><div class="gp-art art-baccarat"><span>P·B</span></div><b>Baccarat</b><small>Bet Player, Banker or Tie</small></button>
+      <button class="gp" data-g="dice"><div class="gp-art art-dice"><span>⚄⚂</span></div><b>Liar's Dice</b><small>Bluff with hidden dice · 2–8 + bots</small></button>
       <button class="gp" data-g="quiz"><div class="gp-art art-quiz"><span>?!</span></div><b>Quiz Battle</b><small>Your questions · up to 30 players</small></button>
       <button class="gp" data-g="race"><div class="gp-art art-race"><span>⚔️</span></div><b>Hero Dash</b><small>Pick a hero, run, jump, runes · 30 players</small></button>
       <button class="gp" data-g="bingo"><div class="gp-art art-bingo"><span>B·75</span></div><b>Bingo Hall</b><small>75-ball bingo with a caller · 30 players</small></button>
       <button class="gp" data-g="sketch"><div class="gp-art art-sketch"><span>✎</span></div><b>Sketch Clash</b><small>Draw it, guess it · 30 players</small></button>
+      <h3 class="gp-sub">🎉 Talk &amp; vote party games <small class="muted">· best on a call</small></h3>
+      <button class="gp" data-g="oddone"><div class="gp-art art-oddone"><span>🕵️</span></div><b>Odd One Out</b><small>Find who doesn't know the word · 3–12</small></button>
+      <button class="gp" data-g="telephone"><div class="gp-art art-telephone"><span>📞</span></div><b>Draw &amp; Pass</b><small>Write, draw, guess, repeat · 3–12</small></button>
+      <button class="gp" data-g="fib"><div class="gp-art art-fib"><span>🤥</span></div><b>Fib Finder</b><small>Fake the answer, find the truth · 2–16</small></button>
+      <button class="gp" data-g="caption"><div class="gp-art art-caption"><span>😂</span></div><b>Caption It</b><small>Funniest caption wins · 3–16</small></button>
+      <button class="gp" data-g="hive"><div class="gp-art art-hive"><span>🧠</span></div><b>Hive Mind</b><small>Match the crowd's answer · 2–30</small></button>
+      <button class="gp" data-g="whosaid"><div class="gp-art art-whosaid"><span>🎤</span></div><b>Who Said That?</b><small>Guess who wrote each answer · 3–16</small></button>
       <button class="gp gp-wide" data-g="royale"><div class="gp-art art-royale"><span>👑</span></div><div class="gp-txt"><em class="gp-new">NEW</em><b>Party Royale</b><small>A tournament for up to 30 players and bots: 16 mini-games like Glass Bridge, Pixel Detective, Virus Outbreak and Hook Arena, then a Battle Arena final</small></div></button>
       <a class="gp gp-wide gp-link" href="/dota2"><div class="gp-art art-dota"><span>⚡</span></div><div class="gp-txt"><em class="gp-new">NEW</em><b>HASTE Dota 2 Tourna</b><small>Inhouse draft wheels and brackets for Dota 2 and PUBG: load Discord sign-ups, balance teams by MMR, then run single, double, round robin or points brackets</small></div></a>
     </div>
@@ -66,7 +74,7 @@
           <label>Invite link or code <input id="code" required placeholder="paste link here"></label>
           <button class="btn wide" type="submit">Join</button>
         </form>
-        <h2 style="margin-top:24px" class="top-head">🏆 Top players <span class="lb-tabs mini"><button class="lb-tab on" data-t="casino" type="button">Casino</button><button class="lb-tab" data-t="quiz" type="button">Quiz</button><button class="lb-tab" data-t="race" type="button">Hero Dash</button><button class="lb-tab" data-t="bingo" type="button">Bingo</button><button class="lb-tab" data-t="sketch" type="button">Sketch</button><button class="lb-tab" data-t="royale" type="button">Royale</button></span></h2>
+        <h2 style="margin-top:24px" class="top-head">🏆 Top players <span class="lb-tabs mini"><button class="lb-tab on" data-t="casino" type="button">Casino</button><button class="lb-tab" data-t="quiz" type="button">Quiz</button><button class="lb-tab" data-t="race" type="button">Hero Dash</button><button class="lb-tab" data-t="bingo" type="button">Bingo</button><button class="lb-tab" data-t="sketch" type="button">Sketch</button><button class="lb-tab" data-t="royale" type="button">Royale</button><button class="lb-tab" data-t="dice" type="button">Dice</button><button class="lb-tab" data-t="oddone" type="button">Odd One</button><button class="lb-tab" data-t="telephone" type="button">Draw&amp;Pass</button><button class="lb-tab" data-t="fib" type="button">Fib</button><button class="lb-tab" data-t="caption" type="button">Caption</button><button class="lb-tab" data-t="hive" type="button">Hive</button><button class="lb-tab" data-t="whosaid" type="button">Who Said</button></span></h2>
         <div id="top5" class="top5"><p class="note">No ranked games yet. Be the first!</p></div>
         <a class="btn wide" href="/leaderboard" style="margin-top:10px">View full leaderboard</a>
       </div>
@@ -82,18 +90,19 @@
   $('artLyra').innerHTML = DEALER_ART.lyra;
   $('artRaprap').innerHTML = DEALER_ART.raprap;
 
+  const PARLOR = ['oddone', 'telephone', 'fib', 'caption', 'hive', 'whosaid'];
   let game = localStorage.hasteLastGame || 'holdem';
   let dealer = localStorage.hasteDealer || 'lyra';
   function pick() {
     document.querySelectorAll('.gp').forEach(b => b.classList.toggle('on', b.dataset.g === game));
     document.querySelectorAll('.dp').forEach(b => b.classList.toggle('on', b.dataset.d === dealer));
     $('holdemFields').classList.toggle('hidden', game !== 'holdem');
-    $('bankFields').classList.toggle('hidden', ['holdem', 'quiz', 'race', 'bingo', 'sketch', 'royale'].includes(game));
+    $('bankFields').classList.toggle('hidden', ['holdem', 'quiz', 'race', 'bingo', 'sketch', 'royale', 'dice', ...PARLOR].includes(game));
     $('quizFields').classList.toggle('hidden', game !== 'quiz');
-    const party = ['quiz', 'race', 'sketch', 'royale'].includes(game); // bingo keeps the dealer: they call the numbers
+    const party = ['quiz', 'race', 'sketch', 'royale', ...PARLOR].includes(game); // bingo and Liar's Dice keep the dealer
     $('dealerPick').classList.toggle('hidden', party);
     $('dealerLabel').classList.toggle('hidden', party);
-    $('dealerNote').textContent = game === 'bingo' ? '(calls the numbers)' : '';
+    $('dealerNote').textContent = game === 'bingo' ? '(calls the numbers)' : game === 'dice' ? '(runs the table)' : '';
   }
   $('gamePick').onclick = e => { const b = e.target.closest('.gp'); if (b && b.dataset.g) { game = b.dataset.g; pick(); } };
   $('dealerPick').onclick = e => { const b = e.target.closest('.dp'); if (b) { dealer = b.dataset.d; pick(); } };

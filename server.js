@@ -7,12 +7,14 @@ const crypto = require('crypto');
 const { Server } = require('socket.io');
 const { Game } = require('./game');
 const { BankTable, GAMES } = require('./lib/bank');
-const { Rankings, TIERS, QUIZ_TITLES, RACE_TITLES, BINGO_TITLES, SKETCH_TITLES, ROYALE_TITLES } = require('./lib/rankings');
+const { PARLOR_TITLES, Rankings, TIERS, QUIZ_TITLES, RACE_TITLES, BINGO_TITLES, SKETCH_TITLES, ROYALE_TITLES } = require('./lib/rankings');
 const { BingoGame } = require('./lib/bingo');
 const { SketchGame } = require('./lib/sketch');
 const { QuizGame } = require('./lib/quiz');
 const { RaceTable } = require('./lib/race');
 const { RoyaleGame } = require('./lib/royale');
+const { ParlorGame, MODES: PARLOR_MODES, makeParlor } = require('./lib/parlor');
+const { DiceGame } = require('./lib/dice');
 
 const app = express();
 const server = http.createServer(app);
@@ -37,8 +39,11 @@ const isBingo = g => g instanceof BingoGame;
 const isSketch = g => g instanceof SketchGame;
 // Party games: up to 30 players, public player tags, results go to a Hall of Fame.
 const isRoyale = g => g instanceof RoyaleGame;
-const isParty = g => isQuiz(g) || isRace(g) || isBingo(g) || isSketch(g) || isRoyale(g);
-const PAGES = { quiz: 'quiz.html', race: 'race.html', bingo: 'bingo.html', sketch: 'sketch.html', royale: 'royale.html' };
+const isParlor = g => g instanceof ParlorGame;
+const isDice = g => g instanceof DiceGame;
+const isParty = g => isQuiz(g) || isRace(g) || isBingo(g) || isSketch(g) || isRoyale(g) || isParlor(g) || isDice(g);
+const PAGES = { quiz: 'quiz.html', race: 'race.html', bingo: 'bingo.html', sketch: 'sketch.html', royale: 'royale.html', dice: 'dice.html',
+  ...Object.fromEntries(Object.keys(PARLOR_MODES).map(k => [k, 'parlor.html'])) };
 
 app.post('/api/create', (req, res) => {
   const { hostId, type = 'holdem', dealer } = req.body || {};
@@ -62,6 +67,10 @@ app.post('/api/create', (req, res) => {
     g = new SketchGame(id, hostId, {});
   } else if (type === 'royale') {
     g = new RoyaleGame(id, hostId, { length: req.body.length, order: req.body.order });
+  } else if (PARLOR_MODES[type]) {
+    g = makeParlor(type, id, hostId);
+  } else if (type === 'dice') {
+    g = new DiceGame(id, hostId, { dealer });
   } else if (type === 'quiz') {
     g = new QuizGame(id, hostId, { title: req.body.title });
   } else return res.status(400).json({ error: 'unknown game' });
@@ -72,7 +81,8 @@ app.post('/api/create', (req, res) => {
 
 app.get('/api/leaderboard', (req, res) => res.json({ players: rankings.leaderboard(100), tiers: TIERS, quiz: rankings.quizLeaderboard(100), quizTitles: QUIZ_TITLES, race: rankings.raceLeaderboard(100), raceTitles: RACE_TITLES,
   bingo: rankings.partyLeaderboard('bingo', 100), bingoTitles: BINGO_TITLES, sketch: rankings.partyLeaderboard('sketch', 100), sketchTitles: SKETCH_TITLES,
-  royale: rankings.partyLeaderboard('royale', 100), royaleTitles: ROYALE_TITLES }));
+  royale: rankings.partyLeaderboard('royale', 100), royaleTitles: ROYALE_TITLES,
+  ...Object.fromEntries(Object.keys(PARLOR_TITLES).flatMap(k => [[k, rankings.partyLeaderboard(k, 100)], [k + 'Titles', PARLOR_TITLES[k]]])) }));
 app.get('/api/rank/:id', (req, res) => res.json(rankings.badge(String(req.params.id))));
 app.get('/game/:id', (req, res) => {
   const g = games.get(req.params.id);
@@ -82,12 +92,20 @@ app.get('/api/quiz/:id/info', (req, res) => {
   const g = games.get(req.params.id);
   if (!g || !isParty(g)) return res.status(404).json({ error: 'not found' });
   const p = String(req.query.p || '');
-  res.json({ title: g.title || { race: 'Hero Dash', bingo: 'Bingo Hall', sketch: 'Sketch Clash', royale: 'Party Royale' }[g.type], isHost: p === g.hostId, joined: !!g.players[p], count: Object.keys(g.players).length, max: g.settings.maxPlayers, phase: g.phase });
+  res.json({ type: g.type, title: g.title || { race: 'Hero Dash', bingo: 'Bingo Hall', sketch: 'Sketch Clash', royale: 'Party Royale' }[g.type], isHost: p === g.hostId, joined: !!g.players[p], count: Object.keys(g.players).length, max: g.settings.maxPlayers, phase: g.phase });
 });
 // Quiz pictures. The random picture id is only sent out once its question is shown.
 app.get('/quiz-img/:gid/:img', (req, res) => {
   const g = games.get(req.params.gid);
   const im = g && isQuiz(g) && g.images.get(req.params.img);
+  if (!im) return res.status(404).end();
+  res.set({ 'Content-Type': im.mime, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+  res.send(im.buf);
+});
+// Caption It: the host's own pictures
+app.get('/parlor-img/:gid/:img', (req, res) => {
+  const g = games.get(req.params.gid);
+  const im = g && g.images instanceof Map && isParlor(g) && g.images.get(req.params.img);
   if (!im) return res.status(404).end();
   res.set({ 'Content-Type': im.mime, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
   res.send(im.buf);
@@ -242,6 +260,38 @@ io.on('connection', socket => {
   socket.on('ry:settings', st => run(host(g => (isRoyale(g) ? g.setSettings(st || {}) : null))));
   socket.on('ry:bots', d => run(host(g => {
     if (!isRoyale(g) || !d || typeof d !== 'object') return null;
+    if (typeof d.skill === 'string') g.setBotSkill(d.skill);
+    if (d.clear) return g.removeBots();
+    if (d.add) return g.addBots(d.add);
+    return null;
+  })));
+
+  // talk-and-vote games (Odd One Out, Draw & Pass, Fib Finder, Caption It, Hive Mind, Who Said That?)
+  let lastAct = 0;
+  socket.on('pl:act', d => {
+    if (!game || !isParlor(game) || !d || typeof d !== 'object' || typeof d.a !== 'string') return;
+    if (Date.now() - lastAct < 150 && d.a !== 'like') return;
+    lastAct = Date.now();
+    run(g => g.act(pid(), d.a, d.v));
+  });
+  socket.on('pl:settings', st => run(host(g => (isParlor(g) ? g.setSettings(st || {}) : null))));
+  socket.on('pl:img', (dataUrl, ack) => {
+    if (typeof ack !== 'function') return;
+    if (!game || !isParlor(game) || typeof game.addImage !== 'function' || game.hostId !== pid()) return ack({ error: 'Only the host can add pictures' });
+    ack(game.addImage(dataUrl, crypto.randomBytes(12).toString('base64url')));
+    broadcast(game);
+  });
+  socket.on('pl:drawing', (d, ack) => {
+    if (typeof ack !== 'function' || !game || !isParlor(game) || typeof game.drawing !== 'function' || !d) return;
+    ack({ ops: game.drawing(pid(), d.chain, d.idx) });
+  });
+
+  // liar's dice
+  socket.on('dc:act', d => run(g => (isDice(g) && d && typeof d === 'object' ? g.act(pid(), String(d.a), d) : null)));
+  socket.on('dc:sit', on => run(g => (isDice(g) ? g.sit(pid(), !!on) : null)));
+  socket.on('dc:settings', st => run(host(g => (isDice(g) ? g.setSettings(st || {}) : null))));
+  socket.on('dc:bots', d => run(host(g => {
+    if (!isDice(g) || !d || typeof d !== 'object') return null;
     if (typeof d.skill === 'string') g.setBotSkill(d.skill);
     if (d.clear) return g.removeBots();
     if (d.add) return g.addBots(d.add);

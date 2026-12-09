@@ -8,6 +8,8 @@ Play chips only. There is no real money anywhere in the app.
 - **Lucky 9**: up to 7 players against the banker. Closest to 9 wins; a natural 9 pays 2:1
 - **Blackjack**: 6-deck shoe, dealer stands on soft 17, blackjack pays 3:2, double and split
 - **Baccarat**: bet Player, Banker (pays 0.95:1) or Tie (8:1), with a bead road
+- **Liar's Dice**: a bluffing game for 2–8 players (plus bots), run by Lyra or Raprap. Everyone has hidden dice and
+  bids on how many of a face are on the whole table, or calls "liar". Others can watch.
 - **Quiz Battle**: the host writes the questions (multiple choice, true/false or type-the-answer) and can add pictures.
   Up to 30 players answer on their phones. Faster correct answers score more, streaks add a bonus, and the game
   shows a leaderboard after each question and a podium at the end.
@@ -19,6 +21,13 @@ Play chips only. There is no real money anywhere in the app.
   home until the last few fight for the crown on a shrinking platform.
 - **Sketch Clash**: draw and guess for up to 30 players. Each turn one player draws a secret word and everyone else
   races to guess it in the chat.
+- **Talk-and-vote party games**, best with everyone on a call or in one room:
+  - **Odd One Out** (3–12): everyone but one hidden player gets the secret word. Give clues, then vote out the odd one out.
+  - **Draw & Pass** (3–12): write a phrase, the next player draws it, the next guesses the drawing, and so on; then every chain is replayed.
+  - **Fib Finder** (2–16): write a fake answer to a strange-but-true fact, then find the real one among everyone's fibs.
+  - **Caption It** (3–16): write the funniest caption for a picture (the host's own, or built-in scenes) and vote.
+  - **Hive Mind** (2–30): answer prompts like "Name a pizza topping"; you score by matching the most common answer.
+  - **Who Said That?** (3–16): answer personal questions in secret, then guess who wrote each answer.
 - **HASTE Dota 2 Tourna** (`/dota2`): an inhouse tournament tool for Dota 2 and PUBG. Paste Discord sign-ups or add
   players by hand, draft teams on spinning wheels (one wheel per MMR tier, or one wheel for everyone), balance teams by
   MMR, then run a single elimination, double elimination, round robin or points-table bracket. Everything is saved in
@@ -111,6 +120,32 @@ Play chips only. There is no real money anywhere in the app.
   pack: Classic, Pinoy, a mix, or your own custom words (great for inside jokes).
 - Results go into the Hall of Fame (`/leaderboard#sketch`), with titles from Doodler to Grand Master.
 
+## Talk-and-vote party games
+- One page (`parlor.html`) runs all six. The host picks the number of rounds (and, per game, clue laps, drawing time,
+  passes per chain, or questions per player), then everyone plays on their own phone or computer.
+- **Odd One Out**: players give one-word clues in turn (two laps for 6 or fewer players). Catching the odd one out scores
+  150 for each correct vote; if they get away they score 300, and a caught odd one out who guesses the word steals 250.
+- **Draw & Pass**: drawings use the Sketch Clash tools and are handed in automatically when time runs out. In the replay,
+  tap 👍 on entries you love: every like is worth 100 points to its author. The results screen shows every chain.
+- **Fib Finder**: 200 points for finding the truth, 100 for every player your fib fools. Writing the real answer, or
+  a fib someone already wrote, is refused.
+- **Caption It**: the host can add up to 20 of the group's own pictures in the lobby (shrunk in the browser first).
+  100 points per vote, plus 100 for the top caption.
+- **Hive Mind**: answers that differ only by case, spelling slips, "a/the" or plurals count as the same. The host can
+  tap two answers on the results screen to merge them. Most common answer: 300 points; any other shared answer: 100.
+- **Who Said That?**: 100 points for guessing the author, and the author gets 50 for each wrong guess.
+- Players who join mid-game watch until the next round (or the next game in Odd One Out, Draw & Pass and Who Said That?).
+- Each game has its own Hall of Fame tab and titles.
+
+## Liar's Dice
+- Up to 8 players at the table; anyone else watches. The host can add bots (Easy, Normal or Hard).
+- Bids must go up: more dice, or the same number of a higher face. Ones are wild by default (they count as every
+  face, and you can't bid on ones). A wrong "liar" call costs the caller a die; a lie costs the bidder one.
+- **Spot on** (optional): call it if you think the bid is exactly right. Right: the bidder loses a die and you win
+  one back. Wrong: you lose a die.
+- The host picks dice each (3–6), wild ones, spot on, turn time and the dealer. If time runs out, your turn is played for you.
+- Bots never count toward the Hall of Fame (`/leaderboard#dice`).
+
 ## Dealers and ranks
 - The host picks the dealer: **Lyra** or **Raprap**. The dealer announces each round in a speech bubble.
 - Every round moves your MMR (starts at 1000, at most ±30 a round). Tiers run Recruit → Squire → Knight →
@@ -167,8 +202,10 @@ the browser sends has a handler on the server.
 - `lib/rankings.js`: MMR, tiers and leaderboard
 - `lib/quiz.js`: Quiz Battle engine (questions, timing, scoring)
 - `lib/race.js`, `lib/bingo.js`, `lib/sketch.js`, `lib/royale.js`: Hero Dash, Bingo Hall, Sketch Clash and Party Royale engines
+- `lib/parlor.js`, `lib/parlor-content.js`: the six talk-and-vote games, with their words, questions and prompts
+- `lib/dice.js`: Liar's Dice engine and bots
 - `public/royale-shared.js`: Party Royale rules and course geometry, shared by the server and the browser
 - `server.js`: Express and Socket.IO server, rooms, host controls, timer loop, ranking
 - `public/`: lobby (`index.html`), poker table (`table.html`, `table.js`), house games (`casino.html`, `casino.js`),
   quiz (`quiz.html`, `quiz.js`), Hero Dash (`race.html`, `race.js`, `hero-art.js`),
-  Bingo Hall (`bingo.html`, `bingo.js`), Sketch Clash (`sketch.html`, `sketch.js`), Party Royale (`royale.html`, `royale.js`), shared party-game code (`party.js`), shared client code (`common.js`), dealers (`dealer.js`), leaderboard and styles (`style.css`)
+  Bingo Hall (`bingo.html`, `bingo.js`), Sketch Clash (`sketch.html`, `sketch.js`), Party Royale (`royale.html`, `royale.js`), talk-and-vote games (`parlor.html`, `parlor.js`, `drawboard.js`), Liar's Dice (`dice.html`, `dice.js`), shared party-game code (`party.js`), shared client code (`common.js`), dealers (`dealer.js`), leaderboard and styles (`style.css`)
