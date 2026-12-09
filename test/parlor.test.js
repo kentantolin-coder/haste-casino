@@ -176,6 +176,12 @@ const finishOK = (g, label) => {
   const it = g.items[0], vw = g.viewFor(it.by);
   assert.strictEqual(vw.item.mine, true);
   assert.strictEqual(vw.item.by, undefined, 'the author is secret until the reveal');
+  const gs0 = ids.find(x => x !== it.by);
+  g.act(gs0, 'guess', g.pub(it.by));
+  const vg = g.viewFor(gs0);
+  assert.strictEqual(vg.guessedN, 1);
+  assert.strictEqual(vg.guessed, undefined, 'no list of who has guessed (it would give the author away)');
+  delete g.guesses[gs0];
   const gs = ids.filter(x => x !== it.by);
   g.act(gs[0], 'guess', P(it.by)); g.act(gs[1], 'guess', P(gs[0]));
   assert.strictEqual(g.phase, 'reveal');

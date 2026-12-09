@@ -77,7 +77,7 @@ function roundLabel(v) {
 // The screen is rebuilt only when this changes; smaller changes (who is done, scores) update in place.
 function keyOf(v) {
   const k = [v.phase, v.round];
-  if (v.phase === 'lobby' || v.phase === 'final') return k.join('|') + (v.type === 'caption' ? '|' + (v.images || []).join(',') : '');
+  if (v.phase === 'lobby' || v.phase === 'final') return k.join('|') + '|' + JSON.stringify(v.settings) + (v.type === 'caption' ? '|' + (v.images || []).join(',') : '');
   if (v.type === 'oddone') k.push(v.turnNo, v.myVote, v.wordOptions ? 1 : 0);
   if (v.type === 'telephone') k.push(v.step, v.task && v.task.submitted, v.rp && `${v.rp.chain}.${v.rp.idx}`);
   if (['fib', 'caption'].includes(v.type)) k.push(v.myText != null, v.myPick);
@@ -127,11 +127,10 @@ function update() {
 const showGains = () => ['reveal', 'replay'].includes(S.phase);
 function doneList() {
   const t = S.type, ph = S.phase;
-  if (t === 'oddone') return ph === 'vote' ? S.voted : [];
+  if (t === 'oddone') return [];
   if (t === 'telephone') return ['write', 'draw', 'guess'].includes(ph) ? S.done : [];
-  if (t === 'whosaid') return ph === 'answer' ? S.answered : ph === 'guess' ? S.guessed : [];
+  if (t === 'whosaid') return ph === 'answer' ? S.answered : [];
   if (ph === 'write') return S.written || [];
-  if (ph === 'vote') return S.picked || [];
   return [];
 }
 function waiting() {
@@ -143,6 +142,13 @@ function barText(wait) {
   if (S.type === 'oddone' && ph === 'clue') return `<b>${S.turn === S.me.id ? 'Your turn: give a clue!' : `${esc(pName(S.turn))} is thinking of a clue…`}</b><small>Clue ${S.turnNo} of ${S.turnsTotal}</small>`;
   if (S.type === 'oddone' && ph === 'guess') return '<b>The odd one out is guessing the word…</b>';
   if (ph === 'reveal' || ph === 'replay') return `<b>${ph === 'replay' ? 'The big reveal' : 'Results'}</b><small>${S.isHost ? 'Tap Next when everyone is ready' : 'Next one coming up…'}</small>`;
+  // while guessing or voting, only show how many are done, never who
+  if (ph === 'vote' || (S.type === 'whosaid' && ph === 'guess')) {
+    const n = ph === 'vote' ? (S.type === 'oddone' ? S.votedN : S.pickedN) : S.guessedN;
+    const total = S.players.filter(p => p.playing && p.connected).length - (S.type === 'whosaid' ? 1 : 0);
+    const got = Math.min(n || 0, total);
+    return `<b>${got} of ${total} ${ph === 'vote' ? 'votes' : 'guesses'} in</b><small>${got >= total ? 'Everyone is done!' : 'Waiting for the rest…'}</small>`;
+  }
   const n = wait.length;
   const what = { write: 'writing', draw: 'drawing', guess: 'guessing', vote: 'voting', answer: 'answering' }[ph] || 'playing';
   return `<b>${n ? `Waiting for ${n} player${n === 1 ? '' : 's'}` : 'Everyone is done!'}</b><small>${n && n <= 4 ? wait.map(p => esc(p.name)).join(', ') + ' still ' + what : ''}</small>`;
@@ -311,7 +317,7 @@ function chipsHTML() {
 }
 function settingsHTML() {
   const dis = S.isHost ? '' : 'disabled';
-  return `<div class="sk-set">${Object.entries(S.options).map(([k, vals]) => `<h3>${LABELS[k] || k}</h3><div class="seg rc-seg">${vals.map(val => `<button data-set="${k}" data-val="${val}" class="${String(S.settings[k]) === String(val) ? 'on' : ''}" ${dis}>${optLabel(k, val)}</button>`).join('')}</div>`).join('')}
+  return `<div class="sk-set">${Object.entries(S.options).map(([k, vals]) => `<h3>${LABELS[k] || k}</h3><div class="seg rc-seg">${[...vals].sort((a, b) => (typeof a === 'number') - (typeof b === 'number') || (a > b) - (a < b)).map(val => `<button data-set="${k}" data-val="${val}" class="${String(S.settings[k]) === String(val) ? 'on' : ''}" ${dis}>${optLabel(k, val)}</button>`).join('')}</div>`).join('')}
     ${S.isHost ? '' : '<p class="muted small">The host picks these.</p>'}</div>`;
 }
 function picturesHTML() {
