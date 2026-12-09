@@ -88,7 +88,7 @@ Play chips only. There is no real money anywhere in the app.
   - 🏔️ **Avalanche**: the slope slides you down toward deep snow while boulders and logs come tumbling. Dodge the boulders, jump the logs.
   - 🪝 **Hook Arena**: DIVE throws a hook that yanks the first rival it touches toward you. Pull them into the growing lava pit or off the edge.
   - 🔍 **Pixel Detective**: a blocky picture on the big screen gets clearer every second. Run onto one of four answer pads and press DIVE to lock in your guess (one guess per picture). Right answers score 100 to 200 points, more the faster you lock in. After 6 pictures the best scores go through.
-  - 🦠 **Virus Outbreak**: a few players start infected. They are a little faster and spread the virus by touch. Survivors grab 💉 cure vials; touching an infected player while holding one cures them. When time runs out, whoever is still infected is out (the last few to catch it are spared if too few survived).
+  - 🦠 **Virus Outbreak**: a few players start infected. They are a little faster and spread the virus by touch. Survivors grab 💉 cure vials; touching an infected player while holding one cures them. Cure everyone and the virus mutates onto someone new. When time runs out, whoever is still infected is out (the last few to catch it are spared if too few survived).
   - 🏁 **Obstacle Rush**: spinning bars (jump them), sliding walls, pushers, bumpers and pits (back to the last flag).
   - ⭐ **Safe Spot**: stand on a tile with the shown symbol before the others drop away. It gets faster each time.
   - 👑 **Battle Arena** (the final): knock rivals off a platform that keeps shrinking. Last one standing wins.

@@ -45,7 +45,7 @@
     pixel: { name: 'Pixel Detective', icon: '🔍', kind: 'race', time: 96000,
       rules: ['A blocky picture appears on the big screen and slowly gets clearer.', 'Run onto the answer you think it is and press DIVE to lock it in. One guess per picture!', 'Right answers score more the faster you lock them in. The top {keep} after 6 pictures go through.'] },
     virus: { name: 'Virus Outbreak', icon: '🦠', kind: 'survive', time: 75000,
-      rules: ['A few players start infected. Infected players are a little faster and spread the virus by touch.', 'Survivors: grab a 💉 cure. Touch an infected player while holding one to cure them.', 'When time runs out, anyone still infected is out (the last few to catch it may be spared). Survivors go through.'] },
+      rules: ['A few players start infected. Infected players are a little faster and spread the virus by touch.', 'Survivors: grab a 💉 cure. Touch an infected player while holding one to cure them. Cure everyone and the virus mutates!', 'When time runs out, anyone still infected is out (the last few to catch it may be spared). Survivors go through.'] },
     safe: { name: 'Safe Spot', icon: '⭐', kind: 'survive', time: 100000,
       rules: ['A symbol appears. Stand on a tile that shows it.', 'When the timer ends, every other tile drops away.', 'It gets faster and there are fewer safe tiles each time.'] },
     arena: { name: 'Battle Arena', icon: '👑', kind: 'final', time: 150000,

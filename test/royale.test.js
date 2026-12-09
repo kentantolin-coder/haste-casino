@@ -355,6 +355,7 @@ const hold = (g, ps) => { for (const p of ps) if (!p.out) g.move(p.id, [p.x, p.y
   const B = g.round.lay.balls, ball = B[0], t = ball.t + (ball.len / 2) / ball.v * 1000, at = RS.bowlAt(ball, t);
   assert.ok(at && at.x >= 0 && at.x <= RS.BOWL.w && at.y >= 0 && at.y <= RS.BOWL.h, 'the ball crosses the lane');
   assert.strictEqual(RS.bowlAt(ball, ball.t - 1), null);
+  g.round.lay.balls = [ball]; // only this ball, so one rolling past the corners can't end the round first
   put(g, a, at.x, at.y); put(g, b, 40, 40); put(g, c, RS.BOWL.w - 40, 40); put(g, d, 40, RS.BOWL.h - 40);
   for (let ms = 0; ms < t; ms += 100) { hold(g, [a, b, c, d]); h.adv(100); }
   h.adv(100);
@@ -466,6 +467,10 @@ const hold = (g, ps) => { for (const p of ps) if (!p.out) g.move(p.id, [p.x, p.y
   assert.ok(g.positions().find(e => e[0] === g.pub(s2.id))[5] & 16);
   h.adv(1000); put(z, 1300, 900); put(s1, 600, 600); put(s2, 612, 600); stay(); h.adv(100);
   assert.ok(!s1.inf && !s2.cure, 'the cure heals the infected player');
+  // cure the last one too: the virus mutates onto someone after a few seconds
+  z.inf = false; h.adv(100); stay(); h.adv(3100);
+  assert.strictEqual(g.active().filter(p => p.inf).length, 1, 'the virus mutates');
+  for (const p of g.active()) { p.inf = p === z; p.infAt = h.now(); }
   while (g.phase === 'play') { stay(); h.adv(100); }
   assert.ok(z.out, 'still infected at the end: out');
   assert.ok(!s1.out && !s2.out);
