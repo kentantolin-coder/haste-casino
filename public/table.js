@@ -58,6 +58,7 @@ function tagFor(p, h) {
 
 function render() {
   const st = S, prev = P, h = st.hand, ph = prev && prev.hand;
+  if (st.me && !photoSent) { photoSent = true; if (!st.me.photo) sendSavedPhoto(); }
   const me = st.me || {};
   const first = !prev;
   const newHand = !!h && (!ph || prev.handNumber !== st.handNumber);
@@ -117,6 +118,12 @@ function render() {
       q(i, '.ini').textContent = initials(p.name);
       q(i, '.avatar').style.setProperty('--h', hue(p.name));
       q(i, '.st')._v = undefined;
+    }
+    if (el._photo !== (p.photo || 0) || el._photoId !== p.id) {
+      el._photo = p.photo || 0; el._photoId = p.id;
+      const av = q(i, '.avatar');
+      av.classList.toggle('has-photo', !!p.photo);
+      av.style.backgroundImage = p.photo ? `url("/seat-photo/${encodeURIComponent(st.id)}/${i}?v=${p.photo}")` : '';
     }
     if (p.rank && el._mmr !== p.rank.mmr) {
       el._mmr = p.rank.mmr;
@@ -490,3 +497,57 @@ function askPlayOrWatch() {
   $('pwPlay').onclick = () => pick(false);
   $('pwWatch').onclick = () => pick(true);
 }
+
+// ================= your picture on the table =================
+// The picture is cropped to a square and shrunk here, so only a small image is sent.
+function shrinkPhoto(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const n = 160, s = Math.min(img.naturalWidth, img.naturalHeight), cv = document.createElement('canvas');
+      cv.width = cv.height = n;
+      cv.getContext('2d').drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, n, n);
+      URL.revokeObjectURL(url);
+      res(cv.toDataURL('image/jpeg', 0.82));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('bad image')); };
+    img.src = url;
+  });
+}
+let photoSent = false;
+function sendSavedPhoto() { try { if (localStorage.hastePhoto) socket.emit('photo', localStorage.hastePhoto); } catch {} }
+socket.on('connect', () => { photoSent = false; });
+$('photoBtn').onclick = () => {
+  const cur = localStorage.hastePhoto || '';
+  const name = (S && S.me && S.me.name) || localStorage.feltName || '?';
+  showModal(`<h3>Your picture</h3>
+    <p class="note">Shows in your seat at the table instead of your initials. It stays on this device for your next games.</p>
+    <div class="photo-pick">
+      <div class="photo-prev" id="photoPrev" style="--h:${hue(name)}">${cur ? '' : esc(initials(name))}</div>
+      <div class="photo-btns">
+        <label class="btn primary">📁 Choose a picture<input type="file" id="photoFile" accept="image/*" hidden></label>
+        <button type="button" class="btn ${cur ? '' : 'hidden'}" id="photoRemove">Remove</button>
+      </div>
+    </div>
+    <p class="note" id="photoMsg"></p>
+    <div class="row"><button type="button" class="btn" onclick="closeModal()">Done</button></div>`);
+  const prev = $('photoPrev');
+  if (cur) prev.style.backgroundImage = `url("${cur}")`;
+  $('photoFile').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    $('photoMsg').textContent = 'Getting it ready…';
+    try {
+      const data = await shrinkPhoto(f);
+      try { localStorage.hastePhoto = data; } catch {}
+      prev.style.backgroundImage = `url("${data}")`; prev.textContent = '';
+      $('photoRemove').classList.remove('hidden');
+      socket.emit('photo', data);
+      $('photoMsg').textContent = '✅ Done! Everyone at the table can see it.';
+    } catch { $('photoMsg').textContent = 'That file could not be opened. Try a JPG or PNG picture.'; }
+  };
+  $('photoRemove').onclick = () => {
+    delete localStorage.hastePhoto; socket.emit('photo', null);
+    prev.style.backgroundImage = ''; prev.textContent = initials(name);
+    $('photoRemove').classList.add('hidden'); $('photoMsg').textContent = 'Picture removed.';
+  };
+};

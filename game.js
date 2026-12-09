@@ -35,7 +35,23 @@ class Game {
     this.chat = [];
     this.pending = null;          // { kind: 'start' | 'runout' | 'cleanup', at: ms }
     this.clock = () => Date.now(); // injectable; not serialised
+    this.photos = new Map();       // id -> { buf, mime, v }: table pictures, kept out of saves
+    this.photoN = 0;
   }
+
+  // A player's own picture for their seat: a small image the browser has already shrunk, or null to remove it
+  setPhoto(id, dataUrl) {
+    const p = this.players[id];
+    if (!p) return 'Unknown player';
+    if (dataUrl == null || dataUrl === '') { this.photos.delete(id); return null; }
+    const m = typeof dataUrl === 'string' && dataUrl.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);
+    if (!m) return 'That picture could not be used';
+    const buf = Buffer.from(m[2], 'base64');
+    if (buf.length > 80000) return 'That picture is too big';
+    this.photos.set(id, { buf, mime: 'image/' + m[1], v: ++this.photoN });
+    return null;
+  }
+  photoOf(seat) { const id = this.seats[seat]; return id ? this.photos.get(id) || null : null; }
 
   addLog(msg) {
     this.log.push({ t: this.clock(), msg });
@@ -458,13 +474,14 @@ class Game {
 
   // ---------- serialisation ----------
   toJSON() {
-    const { clock, ...data } = this;
+    const { clock, photos, ...data } = this;
     return data;
   }
 
   static fromJSON(data) {
     const g = new Game(data.id, data.hostId);
     Object.assign(g, data);
+    g.photos = new Map();
     return g;
   }
 
@@ -485,7 +502,7 @@ class Game {
         lastAction: p.lastAction, won: p.won || 0,
         cards: h && p.inHand ? (showCards ? p.cards : p.cards.map(() => 'back')) : [],
         bestHand: h && p.inHand && showCards && h.board.length >= 3 ? bestHand(p.cards.concat(h.board)).name : null,
-        isHost: p.id === this.hostId
+        isHost: p.id === this.hostId, photo: this.photos.has(p.id) ? this.photos.get(p.id).v : 0
       };
     });
     const me = this.players[viewerId];
@@ -501,7 +518,7 @@ class Game {
         legal: h.toAct >= 0 ? this.legalActions(this.seats[h.toAct]) : null
       } : null,
       nextAt: this.nextDeadline(),
-      me: me ? { id: me.id, name: me.name, seat: me.seat, legal: this.legalActions(viewerId), sittingOut: !!me.sittingOut, watching: !!me.watching } : null,
+      me: me ? { photo: this.photos.has(me.id) ? this.photos.get(me.id).v : 0, id: me.id, name: me.name, seat: me.seat, legal: this.legalActions(viewerId), sittingOut: !!me.sittingOut, watching: !!me.watching } : null,
       watchers: Object.values(this.players).filter(p => p.seat < 0 && p.connected !== false)
         .map(p => ({ name: p.name || 'Guest', me: p.id === viewerId, watching: !!p.watching })),
       ledger: this.ledgerView(),

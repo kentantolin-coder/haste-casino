@@ -34,7 +34,7 @@ const ids = (g, f = () => true) => Object.values(g.players).filter(f);
   const h = game(30, { length: 'full' });
   assert.strictEqual(h.g.start(), null);
   assert.deepStrictEqual(h.g.plan, [...RS.PRE, 'arena']);
-  assert.strictEqual(RS.PRE.length, 14);
+  assert.strictEqual(RS.PRE.length, 16);
   const sizes = [];
   for (let guard = 0; guard < 20000 && h.g.phase !== 'final'; guard++) {
     if (h.g.phase === 'intro' && !sizes.some(x => x[3] === h.g.roundNo)) sizes.push([h.g.round.mode, h.g.round.startCount, h.g.round.keep, h.g.roundNo]);
@@ -368,6 +368,7 @@ const hold = (g, ps) => { for (const p of ps) if (!p.out) g.move(p.id, [p.x, p.y
 {
   const [g, h, [a, b, c, d]] = roundOf('avalanche', 4);
   const R0 = g.round.lay.rocks, log = R0.find(o => o.log);
+  g.round.lay.rocks = [log]; // only the log, so a stray boulder can't decide the test
   const t = log.t + 700, at = RS.avaAt(log, t);
   put(g, a, at.x + log.w / 2, at.y + 50); put(g, b, at.x + log.w / 2 + 30, at.y + 50, 40);
   put(g, c, 600, RS.AVA.h - 60); put(g, d, 600, 200);
@@ -403,6 +404,72 @@ const hold = (g, ps) => { for (const p of ps) if (!p.out) g.move(p.id, [p.x, p.y
   assert.ok(b.out && c.out && !a.out && !d.out);
   assert.ok(RS.hookPit(100000) > RS.hookPit(0));
   console.log('royale hook ok');
+}
+
+// pixel detective: lock an answer on a pad with DIVE; right answers score more when faster; best scores go through
+{
+  const h = game(4, {});
+  h.g.start();
+  const g = h.g, stay = () => { for (const p of g.active()) g.move(p.id, [p.x, p.y, 0, 0]); };
+  g.plan = ['pixel', 'pixel', 'arena']; g.beginRound(1); toPlay(h);
+  const X = g.round.pix, [a, b, c, d] = g.active();
+  assert.strictEqual(X.qs.length, RS.PIXEL.count);
+  assert.ok(X.qs.every(q => q.opts.length === 4 && new Set(q.opts).size === 4 && q.ans >= 0));
+  let v = g.viewFor(a.id).round.pix;
+  assert.strictEqual(v.ans, null, 'the answer stays hidden while players guess');
+  // too early: before the picture is up nothing locks
+  const pad = i => RS.PIXEL.pads[i], on = (p, i) => { p.posAt -= 1e6; g.move(p.id, [pad(i).x + 100, pad(i).y + 100, 0, 0]); };
+  on(a, X.qs[0].ans); g.act(a.id); assert.ok(!X.locks[a.id]);
+  while (h.now() < X.askAt + 1000) { stay(); h.adv(100); }
+  on(a, X.qs[0].ans); g.act(a.id);
+  on(b, (X.qs[0].ans + 1) % 4); g.act(b.id);
+  h.adv(100); on(b, X.qs[0].ans); g.act(b.id);
+  assert.strictEqual(X.locks[b.id].pad, (X.qs[0].ans + 1) % 4, 'one guess per picture');
+  c.posAt -= 1e6; g.move(c.id, [700, 520, 0, 0]); g.act(c.id); assert.ok(!X.locks[c.id], 'not on a pad');
+  assert.strictEqual(g.viewFor(a.id).round.pix.mine, X.qs[0].ans);
+  while (!X.revealed) { stay(); h.adv(100); }
+  v = g.viewFor(a.id).round.pix;
+  assert.strictEqual(v.ans, X.qs[0].ans);
+  assert.ok(a.prog > 180 && a.prog <= 200, 'fast and right: ' + a.prog);
+  assert.strictEqual(b.prog, 0);
+  assert.strictEqual(v.gain, a.prog);
+  // d answers the second picture late and right
+  while (X.i < 1 || h.now() < X.askAt + 9000) { stay(); h.adv(100); }
+  on(d, X.qs[1].ans); g.act(d.id);
+  while (g.phase === 'play') { stay(); h.adv(100); }
+  assert.ok(d.prog > 100 && d.prog < 125);
+  assert.strictEqual(g.phase, 'results');
+  const q = g.round.result.q;
+  assert.strictEqual(q.length, g.round.keep);
+  assert.deepStrictEqual(q.slice(0, 2), [a.id, d.id], 'the best scores go through first');
+  console.log('royale pixel ok');
+}
+
+// virus outbreak: touch spreads it, a cure vial heals the next infected you touch, the still-infected go out
+{
+  const h = game(6, {});
+  h.g.start();
+  const g = h.g, stay = () => { for (const p of g.active()) g.move(p.id, [p.x, p.y, 0, 0]); };
+  g.plan = ['virus', 'arena']; g.beginRound(1); toPlay(h);
+  const r = g.round, inf = g.active().filter(p => p.inf);
+  assert.strictEqual(inf.length, 1);
+  const z = inf[0], [s1, s2] = g.active().filter(p => !p.inf);
+  const put = (p, x, y) => { p.posAt -= 1e6; g.move(p.id, [x, y, 0, 0]); };
+  h.adv(1600); stay();
+  put(z, 300, 300); put(s1, 310, 300); stay(); h.adv(100);
+  assert.ok(s1.inf, 'touch spreads the virus');
+  assert.ok(g.positions().find(e => e[0] === g.pub(s1.id))[5] & 1);
+  // s2 grabs a cure and heals s1
+  while (!r.coins.length) { stay(); h.adv(100); }
+  const c = r.coins[0]; put(s2, c.x, c.y); stay(); h.adv(100);
+  assert.ok(s2.cure && !r.coins.some(x => x.id === c.id));
+  assert.ok(g.positions().find(e => e[0] === g.pub(s2.id))[5] & 16);
+  h.adv(1000); put(z, 1300, 900); put(s1, 600, 600); put(s2, 612, 600); stay(); h.adv(100);
+  assert.ok(!s1.inf && !s2.cure, 'the cure heals the infected player');
+  while (g.phase === 'play') { stay(); h.adv(100); }
+  assert.ok(z.out, 'still infected at the end: out');
+  assert.ok(!s1.out && !s2.out);
+  console.log('royale virus ok');
 }
 
 // bots: the host fills the room with computer players who play every mini-game on their own

@@ -128,3 +128,22 @@ console.log('simulation ok (200 tables, serialised every step)');
   assert.equal(g.players.w.seat, -1, 'choosing to watch leaves the seat');
   console.log('watch only ok');
 }
+
+// ---- seat pictures: a small image per player, served by seat, never saved with the table ----
+{
+  const g = newGame('a', { sb: 1, bb: 2 });
+  g.join('a', 'A'); g.sit('a', 3, 100); g.join('b', 'B');
+  const img = 'data:image/jpeg;base64,' + Buffer.from('fakejpegbytes').toString('base64');
+  assert.equal(g.setPhoto('a', img), null);
+  assert.equal(g.viewFor('b').seats[3].photo, 1);
+  assert.equal(g.photoOf(3).mime, 'image/jpeg');
+  assert.equal(g.photoOf(3).buf.toString(), 'fakejpegbytes');
+  assert.equal(g.photoOf(0), null);
+  assert.ok(g.setPhoto('a', 'data:text/html;base64,PGI+'), 'only pictures');
+  assert.ok(g.setPhoto('a', 'data:image/png;base64,' + 'A'.repeat(200000)), 'size limit');
+  assert.ok(!JSON.stringify(g).includes('fakejpeg'), 'not in saves');
+  assert.equal(roundTrip(g).photoOf(3), null);
+  g.setPhoto('a', null);
+  assert.equal(g.viewFor('b').seats[3].photo, 0);
+  console.log('seat photos ok');
+}

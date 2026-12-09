@@ -400,10 +400,10 @@ function simulate(dt, st) {
   const decay = Math.exp(-dt * 3.4);
   me.kx *= decay; me.ky *= decay;
   if (diveQ && free && now >= me.dashReady) {
-    me.dashReady = now + (r.mode === 'hook' ? 1100 : RS.DASH_CD);
-    if (r.mode !== 'hook') { me.kx += Math.cos(me.f) * RS.DASH * 0.8; me.ky += Math.sin(me.f) * RS.DASH * 0.8; burst(me.x, me.y, 'rgba(255,255,255,.7)', 8, 120, 4, 0.4); }
+    me.dashReady = now + (r.mode === 'hook' ? 1100 : r.mode === 'pixel' ? 250 : RS.DASH_CD);
+    if (r.mode !== 'hook' && r.mode !== 'pixel') { me.kx += Math.cos(me.f) * RS.DASH * 0.8; me.ky += Math.sin(me.f) * RS.DASH * 0.8; burst(me.x, me.y, 'rgba(255,255,255,.7)', 8, 120, 4, 0.4); }
     Party.emit('ry:act');
-    if (r.mode === 'hook') Party.tone(500, 0.08, 'triangle', 0.05); else sfx.dive();
+    if (r.mode === 'hook') Party.tone(500, 0.08, 'triangle', 0.05); else if (r.mode !== 'pixel') sfx.dive();
   }
   if (jumpQ && free && me.z === 0) { me.vz = RS.JUMP_V; sfx.jump(); }
   jumpQ = diveQ = false;
@@ -803,6 +803,102 @@ function drawCoins(c, st) {
     if (sx > 0.5) { c.fillStyle = '#c98a12'; c.font = '900 12px Inter, sans-serif'; c.textAlign = 'center'; c.fillText('H', x, y - 4 + bob); }
   }
 }
+// ----- Pixel Detective -----
+const picCache = new Map();
+function picSource(pic) {
+  if (picCache.has(pic)) return picCache.get(pic);
+  const cv = document.createElement('canvas'); cv.width = cv.height = 192;
+  const x = cv.getContext('2d');
+  x.fillStyle = '#f4f1de'; x.fillRect(0, 0, 192, 192);
+  x.font = '150px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText(pic, 96, 104);
+  picCache.set(pic, cv);
+  return cv;
+}
+const pixTmp = document.createElement('canvas');
+function drawPixel(c, st, r) {
+  const P = RS.PIXEL, X = r.pix, sc = P.screen;
+  c.fillStyle = '#16132b'; c.fillRect(-1000, -1000, P.w + 2000, P.h + 2000);
+  // the floor
+  c.fillStyle = '#2a2550'; c.beginPath(); c.roundRect(-14, -14, P.w + 28, P.h + 28, 40); c.fill();
+  c.save(); c.clip();
+  for (let x = 0; x < P.w; x += 70) for (let y = 0; y < P.h; y += 70) if (((x + y) / 70) % 2) { c.fillStyle = '#2f2a5a'; c.fillRect(x, y, 70, 70); }
+  c.restore();
+  c.strokeStyle = '#7ad7ff'; c.lineWidth = 5; c.beginPath(); c.roundRect(-14, -14, P.w + 28, P.h + 28, 40); c.stroke();
+  // the big screen
+  c.fillStyle = '#0b0a18'; c.beginPath(); c.roundRect(sc.x - 26, sc.y - 18, sc.s + 52, sc.s + 54, 20); c.fill();
+  c.strokeStyle = '#7ad7ff'; c.lineWidth = 4; c.stroke();
+  if (X && st >= X.askAt) {
+    const cells = X.ans != null ? 0 : RS.pixelCells(st - X.askAt), src = picSource(X.pic);
+    c.save(); c.imageSmoothingEnabled = false;
+    if (cells) { pixTmp.width = pixTmp.height = cells; const t = pixTmp.getContext('2d'); t.imageSmoothingEnabled = true; t.drawImage(src, 0, 0, cells, cells); c.drawImage(pixTmp, sc.x, sc.y, sc.s, sc.s); }
+    else c.drawImage(src, sc.x, sc.y, sc.s, sc.s);
+    c.restore();
+    if (X.ans == null) { // a timer bar under the picture
+      const f = Math.max(0, 1 - (st - X.askAt) / (X.revealAt - X.askAt));
+      c.fillStyle = '#ffffff22'; c.fillRect(sc.x, sc.y + sc.s + 10, sc.s, 14);
+      c.fillStyle = f < 0.3 ? '#ff5a5a' : '#7ad7ff'; c.fillRect(sc.x, sc.y + sc.s + 10, sc.s * f, 14);
+    }
+  } else {
+    c.fillStyle = '#7ad7ff'; c.font = '900 64px Inter, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('?', sc.x + sc.s / 2, sc.y + sc.s / 2); c.textBaseline = 'alphabetic';
+  }
+  c.fillStyle = '#d6d1f5'; c.font = '800 22px Inter, sans-serif'; c.textAlign = 'center';
+  if (X) c.fillText(`Picture ${X.i + 1} of ${X.n}`, sc.x + sc.s / 2, sc.y + sc.s + 50 - 6 + 18);
+  // the answer pads
+  const cols = ['#ff5a5a', '#3a86ff', '#ffd23f', '#7bd35a'];
+  P.pads.forEach((p, i) => {
+    const reveal = X && X.ans != null, right = reveal && X.ans === i, mine = X && X.mine === i;
+    c.globalAlpha = reveal && !right ? 0.35 : 1;
+    c.fillStyle = shade(cols[i], -0.45); c.beginPath(); c.roundRect(p.x, p.y + 8, p.w, p.h, 26); c.fill();
+    c.fillStyle = cols[i]; c.beginPath(); c.roundRect(p.x, p.y, p.w, p.h, 26); c.fill();
+    if (mine || right) { c.strokeStyle = right ? '#fff' : '#0b0a18'; c.lineWidth = right ? 10 : 7; c.stroke(); }
+    c.fillStyle = 'rgba(0,0,0,.18)'; c.beginPath(); c.roundRect(p.x + 18, p.y + 18, p.w - 36, p.h - 36, 18); c.fill();
+    c.fillStyle = i === 2 ? '#2a1c00' : '#fff'; c.textAlign = 'center';
+    c.font = '900 30px Inter, sans-serif'; c.fillText('ABCD'[i], p.x + p.w / 2, p.y + 70);
+    if (X && st >= X.askAt) {
+      const txt = X.opts[i]; let fs = 34; c.font = `800 ${fs}px Inter, sans-serif`;
+      while (c.measureText(txt).width > p.w - 40 && fs > 18) { fs -= 2; c.font = `800 ${fs}px Inter, sans-serif`; }
+      c.fillText(txt, p.x + p.w / 2, p.y + p.h / 2 + 12);
+    }
+    if (mine) { c.font = '800 18px Inter, sans-serif'; c.fillText('🔒 your answer', p.x + p.w / 2, p.y + p.h - 34); }
+    if (reveal && X.counts) { c.font = '800 18px Inter, sans-serif'; c.fillText(`${X.counts[i]} picked this`, p.x + p.w / 2, p.y + p.h - (mine ? 60 : 34)); }
+    c.globalAlpha = 1;
+  });
+}
+
+// ----- Virus Outbreak -----
+function drawVirus(c, st) {
+  const V = RS.VIRUS;
+  c.fillStyle = '#0d1b1e'; c.fillRect(-1000, -1000, V.w + 2000, V.h + 2000);
+  c.fillStyle = '#9fb3b0'; c.beginPath(); c.roundRect(-14, -6, V.w + 28, V.h + 26, 30); c.fill();
+  c.fillStyle = '#d9e4e1'; c.beginPath(); c.roundRect(-14, -14, V.w + 28, V.h + 28, 30); c.fill();
+  c.save(); c.clip();
+  for (let x = 0; x < V.w; x += 70) for (let y = 0; y < V.h; y += 70) if (((x + y) / 70) % 2) { c.fillStyle = '#cfdcd8'; c.fillRect(x, y, 70, 70); }
+  // hazard stripes along the edges
+  c.fillStyle = '#ffd23f'; c.fillRect(-14, -14, V.w + 28, 18); c.fillRect(-14, V.h - 4, V.w + 28, 18);
+  c.fillStyle = '#1d1d24'; for (let x = -14; x < V.w + 14; x += 40) { c.beginPath(); c.moveTo(x, -14); c.lineTo(x + 20, -14); c.lineTo(x + 2, 4); c.lineTo(x - 18, 4); c.fill(); c.beginPath(); c.moveTo(x, V.h - 4); c.lineTo(x + 20, V.h - 4); c.lineTo(x + 2, V.h + 14); c.lineTo(x - 18, V.h + 14); c.fill(); }
+  // a big biohazard-ish floor mark
+  c.globalAlpha = 0.12; c.fillStyle = '#2e8b57'; c.font = '420px serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('☣', V.w / 2, V.h / 2); c.globalAlpha = 1; c.textBaseline = 'alphabetic';
+  c.restore();
+  c.strokeStyle = '#2e8b57'; c.lineWidth = 6; c.beginPath(); c.roundRect(-14, -14, V.w + 28, V.h + 28, 30); c.stroke();
+  // cure vials
+  for (const [id, x, y] of coins) {
+    const bob = Math.sin(st / 250 + id) * 4, glow = 0.5 + 0.5 * Math.sin(st / 200 + id);
+    c.fillStyle = 'rgba(0,0,0,.2)'; c.beginPath(); c.ellipse(x, y + 14, 12, 5, 0, 0, TAU); c.fill();
+    c.fillStyle = `rgba(125,255,176,${0.25 + glow * 0.25})`; c.beginPath(); c.arc(x, y - 6 + bob, 24, 0, TAU); c.fill();
+    c.font = '30px serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('💉', x, y - 6 + bob); c.textBaseline = 'alphabetic';
+  }
+}
+function virusAura(c, b, st) {
+  if (b.inf) {
+    const p = 0.5 + 0.5 * Math.sin(st / 160 + b.x);
+    c.fillStyle = `rgba(120,255,40,${0.22 + p * 0.18})`; c.beginPath(); c.ellipse(b.x, b.y + 2, 34 + p * 6, 18 + p * 3, 0, 0, TAU); c.fill();
+    for (let k = 0; k < 3; k++) { const a = st / 400 + k * 2.1; c.fillStyle = 'rgba(140,255,58,.7)'; c.beginPath(); c.arc(b.x + Math.cos(a) * 26, b.y - 30 - b.z + Math.sin(a) * 14, 4, 0, TAU); c.fill(); }
+  } else if (b.cure) {
+    c.strokeStyle = 'rgba(125,255,176,.85)'; c.lineWidth = 3; c.beginPath(); c.ellipse(b.x, b.y + 2, 30, 15, 0, 0, TAU); c.stroke();
+  }
+}
 function drawMeteorShadows(c, st, r) {
   const t = st - (r.t0 || st), W0 = RS.METEOR.warn;
   for (const [mt, x, y, rad] of lay.meteors) {
@@ -997,6 +1093,7 @@ function resize() {
   return true;
 }
 
+const r0 = () => S && S.round ? S.round.mode : '';
 function beans(st) {
   // everyone to draw this frame: [ { ...bean, layer, sortY } ]
   const out = [], rt = st - 130, t = performance.now() / 1000;
@@ -1006,10 +1103,10 @@ function beans(st) {
     if (!s || !p || (s[5] & 2)) continue;
     const moved = Math.hypot(s[1] - (n.lx ?? s[1]), s[2] - (n.ly ?? s[2]));
     n.walk = moved > 0.4 ? n.walk + moved * 0.06 : n.walk * 0.8; n.lx = s[1]; n.ly = s[2];
-    out.push({ tag, x: s[1], y: s[2], z: s[3], f: s[4], color: p.color, hat: p.hat, hero: p.hero, skin: p.skin, run: moved > 0.4, name: p.name, walk: n.walk, bomb: !!(s[5] & 1), q: !!(s[5] & 4), layer: (s[5] & 8) ? 0 : 1, prog: s[6] || 0, t });
+    out.push({ tag, x: s[1], y: s[2], z: s[3], f: s[4], color: p.color, hat: p.hat, hero: p.hero, skin: p.skin, run: moved > 0.4, name: p.name, walk: n.walk, bomb: !!(s[5] & 1) && r0() !== 'virus', inf: !!(s[5] & 1) && r0() === 'virus', cure: !!(s[5] & 16), q: !!(s[5] & 4), layer: (s[5] & 8) ? 0 : 1, prog: s[6] || 0, t });
   }
   if (S.me && S.me.inRound && !(me.flag & 2) && !S.me.out) {
-    out.push({ tag: S.me.id, x: me.x, y: me.y, z: me.z, f: me.f, color: S.me.color, hat: S.me.hat, hero: S.me.hero, skin: S.me.skin, run: Math.hypot(me.vx, me.vy) > 25, name: S.me.name, walk: me.walk, bomb: !!(me.flag & 1), q: !!(me.flag & 4), prog: me.prog,
+    out.push({ tag: S.me.id, x: me.x, y: me.y, z: me.z, f: me.f, color: S.me.color, hat: S.me.hat, hero: S.me.hero, skin: S.me.skin, run: Math.hypot(me.vx, me.vy) > 25, name: S.me.name, walk: me.walk, bomb: !!(me.flag & 1) && r0() !== 'virus', inf: !!(me.flag & 1) && r0() === 'virus', cure: !!(me.flag & 16), q: !!(me.flag & 4), prog: me.prog,
       layer: (me.flag & 8) ? 0 : 1, me: true, stun: performance.now() < me.stunUntil, t, pit: performance.now() < me.pitUntil });
   }
   return out.sort((a, b) => a.y - b.y);
@@ -1033,14 +1130,14 @@ function render(st) {
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   const list = beans(st);
   const tg = camTarget(list, r);
-  const VIEW = { run: [1300, 800], bowl: [1450, 1060], avalanche: [1250, 1000], hook: [1300, 1300], hill: [1250, 950], coins: [1250, 950], meteor: [1300, 1000], lights: [1350, 950], obstacle: [1300, 820], bomb: [1250, 950], tiles: [1150, 1050], safe: [1000, 1000], glass: [1300, 820], jump: [1080, 1080] };
+  const VIEW = { pixel: [1450, 1050], virus: [1300, 980], run: [1300, 800], bowl: [1450, 1060], avalanche: [1250, 1000], hook: [1300, 1300], hill: [1250, 950], coins: [1250, 950], meteor: [1300, 1000], lights: [1350, 950], obstacle: [1300, 820], bomb: [1250, 950], tiles: [1150, 1050], safe: [1000, 1000], glass: [1300, 820], jump: [1080, 1080] };
   const ar = r.mode === 'arena' ? Math.max(700, RS.arenaRadius(st - (r.t0 || st)) * 2 + 260) : 0;
   const [vw, vh] = r.mode === 'arena' ? [ar, ar] : VIEW[r.mode];
   const want = Math.max(0.5, Math.min(1.2, Math.min(W / vw, H / vh)));
   cam.s += (want - cam.s) * (Math.abs(want - cam.s) > 0.3 ? 1 : 0.05);
   const lead = (r.mode === 'lights' || r.mode === 'obstacle' || r.mode === 'glass' || r.mode === 'run') ? Math.min(200, W / cam.s * 0.18) : 0;
   let gx = tg.x + lead, gy = tg.y;
-  if (r.mode === 'safe' || r.mode === 'arena' || r.mode === 'jump' || r.mode === 'hill' || r.mode === 'coins' || r.mode === 'meteor' || r.mode === 'bowl' || r.mode === 'hook') { gx = lay.w / 2 * 0.6 + tg.x * 0.4; gy = lay.h / 2 * 0.6 + tg.y * 0.4; }
+  if (r.mode === 'pixel') { const half = W / 2 / cam.s; gx = half * 2 >= lay.w ? lay.w / 2 : Math.max(half - 30, Math.min(lay.w - half + 30, tg.x)); gy = lay.h / 2 - 90; } else if (r.mode === 'safe' || r.mode === 'arena' || r.mode === 'jump' || r.mode === 'hill' || r.mode === 'coins' || r.mode === 'meteor' || r.mode === 'bowl' || r.mode === 'hook' || r.mode === 'virus') { gx = lay.w / 2 * 0.6 + tg.x * 0.4; gy = lay.h / 2 * 0.6 + tg.y * 0.4; }
   cam.x += (gx - cam.x) * 0.12; cam.y += (gy - cam.y) * 0.12;
   if (Math.abs(gx - cam.x) > 1500 || Math.abs(gy - cam.y) > 1500) { cam.x = gx; cam.y = gy; }
   c.fillStyle = '#000'; c.fillRect(0, 0, W, H);
@@ -1061,10 +1158,13 @@ function render(st) {
   else if (r.mode === 'bowl') drawBowl(c, st, r);
   else if (r.mode === 'avalanche') drawAva(c, st, r);
   else if (r.mode === 'hook') drawHook(c, st, r);
+  else if (r.mode === 'pixel') drawPixel(c, st, r);
+  else if (r.mode === 'virus') drawVirus(c, st);
   else if (r.mode === 'jump') drawJump(c, st, r, 0);
   const drawList = arr => {
+    if (r.mode === 'virus') for (const b of arr) virusAura(c, b, st);
     for (const b of arr) drawBean(c, { ...b, alpha: b.q ? 0.55 : b.pit ? Math.max(0, (me.pitUntil - performance.now()) / 800) : 1, scale: b.pit ? Math.max(0.2, (me.pitUntil - performance.now()) / 800) : (b.layer === 0 && r.mode === 'tiles' ? 0.88 : 1) });
-    for (const b of arr) drawName(c, b.x, b.y, b.z, b.name, !!b.me, b.q ? ' ✓' : r.mode === 'coins' ? ` 🪙${b.prog || 0}` : r.mode === 'hill' ? ` ${Math.round((b.prog || 0) * 10000 / RS.HILL.goal)}%` : '', b.bomb);
+    for (const b of arr) drawName(c, b.x, b.y, b.z, b.name, !!b.me, b.q ? ' ✓' : b.inf ? ' 🦠' : b.cure ? ' 💉' : r.mode === 'pixel' ? ` ⭐${b.prog || 0}` : r.mode === 'coins' ? ` 🪙${b.prog || 0}` : r.mode === 'hill' ? ` ${Math.round((b.prog || 0) * 10000 / RS.HILL.goal)}%` : '', b.bomb);
   };
   if (r.mode === 'tiles') {
     c.fillStyle = '#120c2e'; c.fillRect(-1200, -1200, lay.w + 2400, lay.h + 2400);
@@ -1152,6 +1252,25 @@ function hud(st, info) {
     }
     else if (r.mode === 'bowl' && st - r.t0 < 6000) ban = 'Watch the red arrows at the edges · jump the small balls';
     else if (r.mode === 'avalanche') { const mine = S.me && S.me.inRound && !(me.flag & 6); ban = mine && me.y > RS.AVA.snow - 200 ? '⚠️ Push uphill! You are sliding into the snow' : st - r.t0 < 6000 ? 'Push uphill · dodge the boulders · jump the logs' : ''; cls = mine && me.y > RS.AVA.snow - 200 ? 'stop' : ''; }
+    else if (r.mode === 'pixel' && r.pix) {
+      const X = r.pix, mine = S.me && S.me.inRound && !(me.flag & 6);
+      if (st < X.askAt) ban = `🔍 Picture ${X.i + 1} of ${X.n} coming up…`;
+      else if (X.ans == null) {
+        const left = Math.max(0, Math.ceil((X.revealAt - st) / 1000));
+        ban = X.mine != null ? `🔒 Locked in: <b>${esc(X.opts[X.mine])}</b> · ${left}s` : mine ? `🔍 Picture ${X.i + 1}/${X.n} · stand on an answer and press DIVE · ${left}s` : `🔍 Picture ${X.i + 1}/${X.n} · ${X.locked} locked in · ${left}s`;
+        cls = X.mine != null ? 'go' : left <= 3 ? 'warn' : '';
+        if (left !== lastSec && left <= 3 && left > 0) { lastSec = left; sfx.tick(); }
+      } else {
+        const right = X.mine === X.ans;
+        ban = X.mine == null ? `It was <b>${esc(X.opts[X.ans])}</b>` : right ? `✅ Right! It was <b>${esc(X.opts[X.ans])}</b> · +${X.gain}` : `❌ It was <b>${esc(X.opts[X.ans])}</b>`;
+        cls = X.mine == null ? '' : right ? 'go' : 'stop';
+      }
+    }
+    else if (r.mode === 'virus') {
+      const mine = S.me && S.me.inRound && !(me.flag & 6);
+      ban = !mine ? '🦠 Infected players spread it by touch · 💉 cures heal them' : (me.flag & 1) ? '🦠 You are infected! Tag survivors · get cured before time runs out' : (me.flag & 16) ? '💉 You have a cure! Touch an infected player to heal them' : '🏃 Stay healthy! Grab a 💉 cure';
+      cls = mine && (me.flag & 1) ? 'stop' : mine && (me.flag & 16) ? 'go' : '';
+    }
     else if (r.mode === 'hook' && st - r.t0 < 7000) ban = '🪝 DIVE throws your hook · pull rivals into the lava';
     else if (r.mode === 'glass' && st - r.t0 < 7000) ban = 'Jump across · wrong panel = back to the start';
     else if (r.mode === 'jump') { const t = st - r.t0, two = t > RS.JUMP.second - 3000; ban = t < 6000 ? 'Jump the spinning bar!' : two && t < RS.JUMP.second + 3000 ? '⚠️ A second bar is joining!' : ''; cls = two && t < RS.JUMP.second + 3000 ? 'warn' : ''; }
@@ -1178,7 +1297,7 @@ function hud(st, info) {
 
 function introHTML(v) {
   const r = v.round, M = MODES[r.mode];
-  const meter = r.mode === 'hill' ? 'fill their crown meter' : r.mode === 'coins' ? `collect ${RS.COIN.goal} coins` : 'finish';
+  const meter = r.mode === 'pixel' ? 'score highest' : r.mode === 'hill' ? 'fill their crown meter' : r.mode === 'coins' ? `collect ${RS.COIN.goal} coins` : 'finish';
   const goal = v.points ? (M.kind === 'final' ? 'Last round · the survivors score the most points' : 'Everyone plays · points for your placing') : M.kind === 'race' ? `The first <b>${r.keep}</b> of ${r.startCount} to ${meter} go through` : M.kind === 'final' ? `<b>${r.startCount}</b> finalists · last one standing wins` : `<b>${r.keep}</b> of ${r.startCount} go through`;
   const watching = !v.me || !v.me.inRound;
   return `<div class="ry-card ry-intro">
@@ -1518,6 +1637,10 @@ Party.boot({
         else if (f.k === 'coin') { burst(f.x, f.y - 8, '#ffd23f', 10, 140, 4, 0.5); if (S && S.me && f.id === S.me.id) { Party.tone(1320, 0.06, 'square', 0.04); setTimeout(() => Party.tone(1760, 0.08, 'square', 0.04), 60); } }
         else if (f.k === 'steal') { textPop(f.x, f.y - 50, '-🪙', '#ffd23f'); if (S && S.me && f.id === S.me.id) { shake = 6; sfx.hit(); } }
         else if (f.k === 'fall') { burst(f.x, f.y, '#8e9cff', 12, 160, 4, 0.6); textPop(f.x, f.y - 40, '💫'); if (S && S.me && f.id === S.me.id) { shake = 8; sfx.out(); } }
+        else if (f.k === 'lock') { burst(f.x, f.y, '#7ad7ff', 12, 160, 4, 0.5); if (S && S.me && f.id === S.me.id) { Party.tone(880, 0.07, 'square', 0.05); setTimeout(() => Party.tone(1320, 0.09, 'square', 0.05), 70); } }
+        else if (f.k === 'cure') { burst(f.x, f.y - 8, '#7dffb0', 12, 150, 4, 0.5); if (S && S.me && f.id === S.me.id) { Party.tone(990, 0.08, 'triangle', 0.05); setTimeout(() => Party.tone(1480, 0.1, 'triangle', 0.05), 80); } }
+        else if (f.k === 'healed') { burst(f.x, f.y, '#ffffff', 18, 220, 5, 0.7); textPop(f.x, f.y - 50, '💉 CURED', '#7dffb0'); Party.tone(660, 0.12, 'triangle', 0.05); }
+        else if (f.k === 'infect') { burst(f.x, f.y, '#8cff3a', 18, 220, 5, 0.7); textPop(f.x, f.y - 50, '🦠', '#8cff3a'); if (S && S.me && f.id === S.me.id) { shake = 8; sfx.hit(); } else Party.tone(180, 0.1, 'sawtooth', 0.04); }
         else if (f.k === 'drop') { burst(f.x, f.y, '#c9b8f0', 12, 150, 4, 0.6); if (S && S.me && f.id === S.me.id) { shake = 8; sfx.hit(); } }
       }
     },

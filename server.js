@@ -92,6 +92,14 @@ app.get('/quiz-img/:gid/:img', (req, res) => {
   res.set({ 'Content-Type': im.mime, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
   res.send(im.buf);
 });
+// a poker player's own seat picture (served by seat; the version in the URL busts the cache when it changes)
+app.get('/seat-photo/:gid/:seat', (req, res) => {
+  const g = games.get(req.params.gid);
+  const ph = g && typeof g.photoOf === 'function' ? g.photoOf(toInt(req.params.seat)) : null;
+  if (!ph) return res.status(404).end();
+  res.set({ 'Content-Type': ph.mime, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+  res.send(ph.buf);
+});
 app.get('/leaderboard', (req, res) => res.sendFile(path.join(__dirname, 'public', 'leaderboard.html')));
 app.get('/dota2', (req, res) => res.sendFile(path.join(__dirname, 'public', 'dota2.html')));
 app.get('/healthz', (req, res) => res.send('ok'));
@@ -195,6 +203,7 @@ io.on('connection', socket => {
   }));
   socket.on('sit', ({ seat, buyIn } = {}) => run(g => g.sit(pid(), toInt(seat), buyIn)));
   socket.on('stand', () => run(g => g.stand(pid())));
+  socket.on('photo', data => run(g => (typeof g.setPhoto === 'function' ? g.setPhoto(pid(), data) : null)));
   socket.on('watch', on => run(g => (g.setWatching ? g.setWatching(pid(), on) : null)));
   socket.on('rebuy', amt => run(g => g.rebuy(pid(), amt)));
   socket.on('sitOut', val => run(g => { g.setSittingOut(pid(), val); }));

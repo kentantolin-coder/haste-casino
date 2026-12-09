@@ -42,12 +42,16 @@
       rules: ['The slope keeps sliding you down. Keep pushing uphill!', 'Dodge the tumbling boulders and jump over the rolling logs.', 'Get hit or slide into the snow at the bottom and you are out. The last {keep} go through.'] },
     hook: { name: 'Hook Arena', icon: '🪝', kind: 'survive', time: 120000,
       rules: ['DIVE throws your hook. Hook a rival to yank them toward you.', 'Pull them into the lava pit in the middle or off the edge. The pit keeps growing.', 'Fall in and you are out. The last {keep} standing go through.'] },
+    pixel: { name: 'Pixel Detective', icon: '🔍', kind: 'race', time: 96000,
+      rules: ['A blocky picture appears on the big screen and slowly gets clearer.', 'Run onto the answer you think it is and press DIVE to lock it in. One guess per picture!', 'Right answers score more the faster you lock them in. The top {keep} after 6 pictures go through.'] },
+    virus: { name: 'Virus Outbreak', icon: '🦠', kind: 'survive', time: 75000,
+      rules: ['A few players start infected. Infected players are a little faster and spread the virus by touch.', 'Survivors: grab a 💉 cure. Touch an infected player while holding one to cure them.', 'When time runs out, anyone still infected is out (the last few to catch it may be spared). Survivors go through.'] },
     safe: { name: 'Safe Spot', icon: '⭐', kind: 'survive', time: 100000,
       rules: ['A symbol appears. Stand on a tile that shows it.', 'When the timer ends, every other tile drops away.', 'It gets faster and there are fewer safe tiles each time.'] },
     arena: { name: 'Battle Arena', icon: '👑', kind: 'final', time: 150000,
       rules: ['Dive into players to knock them back.', 'The platform keeps shrinking. Fall off and you are out.', 'The last one standing wins the crown.'] },
   };
-  const PRE = ['lights', 'bomb', 'tiles', 'glass', 'jump', 'hill', 'coins', 'meteor', 'run', 'bowl', 'avalanche', 'hook', 'obstacle', 'safe'];
+  const PRE = ['lights', 'bomb', 'tiles', 'glass', 'jump', 'hill', 'coins', 'meteor', 'run', 'bowl', 'avalanche', 'hook', 'pixel', 'virus', 'obstacle', 'safe'];
   const PLAYLISTS = { quick: ['lights', 'tiles'], standard: ['lights', 'bomb', 'tiles', 'glass', 'jump'], full: PRE };
   const POINTS = [12, 10, 8, 7, 6, 5, 4, 3, 2]; // then 1 for everyone else who took part
   const SYMBOLS = ['⭐', '🍎', '🌙', '⚡', '💎', '🍀'];
@@ -327,6 +331,27 @@
   const HOOK = { cx: 700, cy: 700, r: 560, range: 480, pull: 980 };
   function hookPit(t) { return Math.min(420, 110 + Math.max(0, t) / 1000 * 3.6); } // 110 → 420 over about 86 s
 
+  // ----- Pixel Detective: a picture sharpens on the big screen, four answer pads below it -----
+  const PIXEL = { w: 1400, h: 1000, screen: { x: 500, y: 40, s: 400 }, pads: [95, 405, 715, 1025].map(x => ({ x, y: 600, w: 280, h: 300 })),
+    count: 6, ask: 11000, show: 3500, lead: 2500 };
+  // [picture, answer]: pictures are emoji drawn big, so every phone and computer can show them
+  const PICS = [['🍕', 'Pizza'], ['🐱', 'Cat'], ['🚗', 'Car'], ['🏠', 'House'], ['🍌', 'Banana'], ['🐶', 'Dog'], ['🌵', 'Cactus'], ['⚽', 'Football'],
+    ['🎸', 'Guitar'], ['🦄', 'Unicorn'], ['🍔', 'Burger'], ['🚀', 'Rocket'], ['🐢', 'Turtle'], ['🌈', 'Rainbow'], ['🍦', 'Ice cream'], ['🦒', 'Giraffe'],
+    ['🐙', 'Octopus'], ['🎂', 'Cake'], ['🚲', 'Bicycle'], ['🍉', 'Watermelon'], ['🐧', 'Penguin'], ['🦋', 'Butterfly'], ['🍓', 'Strawberry'], ['🎃', 'Pumpkin'],
+    ['⛄', 'Snowman'], ['🌻', 'Sunflower'], ['🐘', 'Elephant'], ['🍩', 'Donut'], ['✈️', 'Airplane'], ['🦀', 'Crab'], ['🐝', 'Bee'], ['🍄', 'Mushroom'],
+    ['🦊', 'Fox'], ['🐸', 'Frog'], ['⏰', 'Alarm clock'], ['🎈', 'Balloon'], ['🔑', 'Key'], ['🌋', 'Volcano'], ['🐳', 'Whale'], ['🍒', 'Cherries'],
+    ['🦁', 'Lion'], ['🐼', 'Panda'], ['🍎', 'Apple'], ['🥕', 'Carrot'], ['🚁', 'Helicopter'], ['⛵', 'Sailboat'], ['🎁', 'Present'], ['🏰', 'Castle']];
+  // answer pad under a point, or -1
+  // (m widens the pads a little: the server sees a runner a moment late, so stepping on and pressing DIVE at once still counts)
+  function padAt(x, y, m = 0) { return PIXEL.pads.findIndex(p => x > p.x - m && x < p.x + p.w + m && y > p.y - m && y < p.y + p.h + m); }
+  // how many blocks across the picture is, t ms into a question: 3 blocks at first, sharp by the end
+  function pixelCells(t) { const f = Math.max(0, Math.min(1, t / PIXEL.ask)); return f >= 0.97 ? 0 : Math.round(3 * Math.pow(2, f * 5.6)); }
+  // score for a right answer locked in t ms into a question
+  function pixelScore(t) { return 100 + Math.round(100 * Math.max(0, 1 - t / PIXEL.ask)); }
+
+  // ----- Virus Outbreak -----
+  const VIRUS = { w: 1400, h: 1000, cureReach: 30, maxCures: 4, every: 3500, boost: 1.12 };
+
   // ----- Bomb Tag arena -----
   const BOMB = { w: 1600, h: 1100, pillars: [{ x: 420, y: 330, r: 62 }, { x: 1180, y: 330, r: 62 }, { x: 420, y: 770, r: 62 }, { x: 1180, y: 770, r: 62 }, { x: 800, y: 550, r: 85 }] };
 
@@ -346,6 +371,8 @@
     if (mode === 'hook') return { w: 1400, h: 1400, open: true };
     if (mode === 'hill' || mode === 'coins') return { w: FIELD.w, h: FIELD.h };
     if (mode === 'meteor') return { w: FIELD.w, h: FIELD.h, meteors: meteors(seed) };
+    if (mode === 'pixel') return { w: PIXEL.w, h: PIXEL.h };
+    if (mode === 'virus') return { w: VIRUS.w, h: VIRUS.h };
     return { w: 1000, h: 1000 };
   }
 
@@ -373,7 +400,9 @@
       for (let i = 0; i < n; i++) out.push({ x: 120 + (i % 10) * ((AVA.w - 240) / 9), y: 520 + Math.floor(i / 10) * 70 });
     } else if (mode === 'hook') {
       for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; out.push({ x: HOOK.cx + Math.cos(a) * 380, y: HOOK.cy + Math.sin(a) * 380 }); }
-    } else if (mode === 'hill' || mode === 'coins' || mode === 'meteor') {
+    } else if (mode === 'pixel') {
+      for (let i = 0; i < n; i++) out.push({ x: 120 + (i % 10) * 129, y: 490 + Math.floor(i / 10) * 40 });
+    } else if (mode === 'hill' || mode === 'coins' || mode === 'meteor' || mode === 'virus') {
       for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; out.push({ x: FIELD.w / 2 + Math.cos(a) * 520, y: FIELD.h / 2 + Math.sin(a) * 360 }); }
     } else if (mode === 'bomb') {
       for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; out.push({ x: 800 + Math.cos(a) * 560, y: 550 + Math.sin(a) * 380 }); }
@@ -383,6 +412,6 @@
     return out;
   }
 
-  return { HEROES, HERO_NAMES, SKINS, RUN, runWall, runTrack, runCollide, runPit, BOWL, bowlBalls, bowlAt, AVA, avaRocks, avaAt, HOOK, hookPit, FIELD, HILL, hillAt, COIN, METEOR, meteors, POINTS, GLASS, glassAt, JUMP, jumpAngle, jumpBars, R, SPEED, DASH, DASH_CD, JUMP_V, GRAV, COLORS, HATS, MODES, PRE, PLAYLISTS, SYMBOLS, rng, lightSchedule, lightAt,
+  return { PIXEL, PICS, padAt, pixelCells, pixelScore, VIRUS, HEROES, HERO_NAMES, SKINS, RUN, runWall, runTrack, runCollide, runPit, BOWL, bowlBalls, bowlAt, AVA, avaRocks, avaAt, HOOK, hookPit, FIELD, HILL, hillAt, COIN, METEOR, meteors, POINTS, GLASS, glassAt, JUMP, jumpAngle, jumpBars, R, SPEED, DASH, DASH_CD, JUMP_V, GRAV, COLORS, HATS, MODES, PRE, PLAYLISTS, SYMBOLS, rng, lightSchedule, lightAt,
     HEX, hexes, hexAt, CELL, GRID, cellAt, ACX, ACY, arenaRadius, course, courseCollide, sweeperAngle, wallGap, pusherY, layout, spawns, COURSE_H, SECTION_W };
 });
