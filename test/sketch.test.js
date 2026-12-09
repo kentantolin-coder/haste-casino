@@ -7,7 +7,8 @@ const make = () => { const g = new SketchGame('s1', 'host', {}); g.clock = () =>
 
 assert.strictEqual(norm(' Ice-Cream! '), 'icecream');
 assert.strictEqual(lev('elephant', 'elephnt'), 1);
-assert.ok(PACKS.classic.words.length > 150 && PACKS.pinoy.words.length > 30);
+assert.ok(PACKS.classic.words.length > 1000 && PACKS.pinoy.words.length > 250, "big word packs");
+assert.strictEqual(new Set(PACKS.classic.words.map(norm)).size, PACKS.classic.words.length, "no repeated words");
 
 { // settings and start rules
   const g = make();

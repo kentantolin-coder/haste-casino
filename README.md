@@ -117,7 +117,7 @@ Play chips only. There is no real money anywhere in the app.
 - Faster guesses score more, the first correct guess gets a bonus, and the artist scores for every player who gets it.
   Letters of the word are revealed in the second half of the turn. Players who have guessed can chat with each other privately.
 - **The host picks** the drawing time (45–120 seconds), how many drawings (everyone once, or 5 to 20), and the word
-  pack: Classic, Pinoy, a mix, or your own custom words (great for inside jokes).
+  pack: Classic (over 1,100 words), Pinoy (about 300), a mix of both, or your own custom words (great for inside jokes).
 - Results go into the Hall of Fame (`/leaderboard#sketch`), with titles from Doodler to Grand Master.
 
 ## Talk-and-vote party games
@@ -202,6 +202,7 @@ the browser sends has a handler on the server.
 - `lib/rankings.js`: MMR, tiers and leaderboard
 - `lib/quiz.js`: Quiz Battle engine (questions, timing, scoring)
 - `lib/race.js`, `lib/bingo.js`, `lib/sketch.js`, `lib/royale.js`: Hero Dash, Bingo Hall, Sketch Clash and Party Royale engines
+- `lib/sketch-words.js`: the extra Sketch Clash words, by theme
 - `lib/parlor.js`, `lib/parlor-content.js`: the six talk-and-vote games, with their words, questions and prompts
 - `lib/dice.js`: Liar's Dice engine and bots
 - `public/royale-shared.js`: Party Royale rules and course geometry, shared by the server and the browser
