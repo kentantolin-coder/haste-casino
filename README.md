@@ -19,6 +19,10 @@ Play chips only. There is no real money anywhere in the app.
   home until the last few fight for the crown on a shrinking platform.
 - **Sketch Clash**: draw and guess for up to 30 players. Each turn one player draws a secret word and everyone else
   races to guess it in the chat.
+- **HASTE Dota 2 Tourna** (`/dota2`): an inhouse tournament tool for Dota 2 and PUBG. Paste Discord sign-ups or add
+  players by hand, draft teams on spinning wheels (one wheel per MMR tier, or one wheel for everyone), balance teams by
+  MMR, then run a single elimination, double elimination, round robin or points-table bracket. Everything is saved in
+  the browser that runs it, so the organiser runs it on their own screen.
 
 ## Quiz tips
 - Create a Quiz Battle table, then build the quiz on the next screen while friends join with the invite link.
@@ -122,6 +126,10 @@ Play chips only. There is no real money anywhere in the app.
 - Chat, speech bubbles above seats, and emoji reactions
 - Ledger (buy-ins, cash-outs, net), rebuys, sit out, leave seat
 - Host controls: start/pause, blinds, turn timer, adjust stacks, remove players
+- Large cards by default, with a Normal / Large / Huge card size under 🎨 Arena (also used at the banker tables)
+- Watch only: when you open a table you choose Play or Just watch. Watchers sit in the gallery in the corner of the table,
+  where everyone can see who is watching. Watchers never see hole cards until a showdown. They can take a seat at any time,
+  and a player can leave their seat for the gallery
 - Table colours, four-colour deck, keyboard shortcuts (F / C or Space / R, ↑ ↓ to size bets)
 - Works on phones
 

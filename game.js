@@ -56,10 +56,20 @@ class Game {
     this.players[id].connected = true;
   }
 
+  // Watch only: an observer sits in the gallery and is never offered a seat
+  setWatching(id, on) {
+    const p = this.players[id];
+    if (!p) return 'Unknown player';
+    p.watching = !!on;
+    if (p.watching && p.seat >= 0) return this.stand(id);
+    return null;
+  }
+
   sit(id, seat, buyIn) {
     const p = this.players[id];
     if (!p) return 'Unknown player';
     if (p.seat >= 0) return 'Already seated';
+    p.watching = false;
     if (seat < 0 || seat >= NUM_SEATS || this.seats[seat]) return 'Seat taken';
     buyIn = Math.floor(Number(buyIn) || this.settings.startingStack);
     if (buyIn <= 0 || buyIn > 1e9) return 'Invalid buy-in';
@@ -491,7 +501,9 @@ class Game {
         legal: h.toAct >= 0 ? this.legalActions(this.seats[h.toAct]) : null
       } : null,
       nextAt: this.nextDeadline(),
-      me: me ? { id: me.id, name: me.name, seat: me.seat, legal: this.legalActions(viewerId), sittingOut: !!me.sittingOut } : null,
+      me: me ? { id: me.id, name: me.name, seat: me.seat, legal: this.legalActions(viewerId), sittingOut: !!me.sittingOut, watching: !!me.watching } : null,
+      watchers: Object.values(this.players).filter(p => p.seat < 0 && p.connected !== false)
+        .map(p => ({ name: p.name || 'Guest', me: p.id === viewerId, watching: !!p.watching })),
       ledger: this.ledgerView(),
       log: this.log.slice(-80), chat: this.chat.slice(-60),
       serverTime: this.clock()

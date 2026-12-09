@@ -22,7 +22,7 @@
 
     <h2 class="section-title">Choose your game</h2>
     <div class="game-pick" id="gamePick">
-      <button class="gp on" data-g="holdem"><div class="gp-art art-holdem"><span>♠</span></div><b>Texas Hold'em</b><small>Players vs players · 2–9</small></button>
+      <button class="gp on" data-g="holdem"><div class="gp-art art-holdem"><span>♠</span></div><b>Texas Hold'em</b><small>2–9 players · friends can watch</small></button>
       <button class="gp" data-g="lucky9"><div class="gp-art art-lucky9"><span>9</span></div><b>Lucky 9</b><small>Closest to 9 beats the banker</small></button>
       <button class="gp" data-g="blackjack"><div class="gp-art art-blackjack"><span>21</span></div><b>Blackjack</b><small>Beat the dealer without busting</small></button>
       <button class="gp" data-g="baccarat"><div class="gp-art art-baccarat"><span>P·B</span></div><b>Baccarat</b><small>Bet Player, Banker or Tie</small></button>
@@ -30,7 +30,8 @@
       <button class="gp" data-g="race"><div class="gp-art art-race"><span>⚔️</span></div><b>Hero Dash</b><small>Pick a hero, run, jump, runes · 30 players</small></button>
       <button class="gp" data-g="bingo"><div class="gp-art art-bingo"><span>B·75</span></div><b>Bingo Hall</b><small>75-ball bingo with a caller · 30 players</small></button>
       <button class="gp" data-g="sketch"><div class="gp-art art-sketch"><span>✎</span></div><b>Sketch Clash</b><small>Draw it, guess it · 30 players</small></button>
-      <button class="gp gp-wide" data-g="royale"><div class="gp-art art-royale"><span>👑</span></div><div class="gp-txt"><em class="gp-new">NEW</em><b>Party Royale</b><small>A knockout tournament for up to 30 players: Red Light Green Light, Bomb Tag, Falling Tiles, Obstacle Rush, Safe Spot and a Battle Arena final</small></div></button>
+      <button class="gp gp-wide" data-g="royale"><div class="gp-art art-royale"><span>👑</span></div><div class="gp-txt"><em class="gp-new">NEW</em><b>Party Royale</b><small>A tournament for up to 30 players and bots: 14 mini-games like Glass Bridge, Hook Arena and Human Bowling, then a Battle Arena final</small></div></button>
+      <a class="gp gp-wide gp-link" href="/dota2"><div class="gp-art art-dota"><span>⚡</span></div><div class="gp-txt"><em class="gp-new">NEW</em><b>HASTE Dota 2 Tourna</b><small>Inhouse draft wheels and brackets for Dota 2 and PUBG: load Discord sign-ups, balance teams by MMR, then run single, double, round robin or points brackets</small></div></a>
     </div>
 
     <div class="lobby-grid">
@@ -94,7 +95,7 @@
     $('dealerLabel').classList.toggle('hidden', party);
     $('dealerNote').textContent = game === 'bingo' ? '(calls the numbers)' : '';
   }
-  $('gamePick').onclick = e => { const b = e.target.closest('.gp'); if (b) { game = b.dataset.g; pick(); } };
+  $('gamePick').onclick = e => { const b = e.target.closest('.gp'); if (b && b.dataset.g) { game = b.dataset.g; pick(); } };
   $('dealerPick').onclick = e => { const b = e.target.closest('.dp'); if (b) { dealer = b.dataset.d; pick(); } };
   pick();
 

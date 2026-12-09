@@ -1,0 +1,1824 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HASTE Gaming Draft</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oxanium:wght@500;600;700;800&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: arena console — roster rail | wheel stage | team board; bracket view is a horizontal scroll of rounds.
+   Palette: Radiant vs Dire on a deep indigo ground, Aegis gold for winners. Single dark world by design. */
+:root{
+  color-scheme: dark;
+  --ground:#0a0c15;
+  --ground-2:#0f1220;
+  --panel:#131828;
+  --panel-2:#1a2035;
+  --line:#272f4a;
+  --line-2:#353f62;
+  --text:#ebe8e1;
+  --muted:#8d93ad;
+  --dim:#5d6482;
+  --dire:#e5483b;
+  --dire-deep:#7a1f19;
+  --radiant:#45d1a0;
+  --radiant-deep:#14533f;
+  --aegis:#e3b24f;
+  --ink:#0a0c15;
+  --f-display:"Oxanium","Rajdhani","Segoe UI",system-ui,sans-serif;
+  --f-body:"Barlow","Segoe UI",system-ui,-apple-system,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
+  --r:10px;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{min-height:100%}
+body{
+  margin:0;background:var(--ground);color:var(--text);
+  font-family:var(--f-body);font-size:15px;line-height:1.45;
+  background-image:
+    radial-gradient(900px 500px at 0% 0%, rgba(69,209,160,.10), transparent 60%),
+    radial-gradient(900px 500px at 100% 0%, rgba(229,72,59,.12), transparent 60%);
+  background-attachment:fixed;
+}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--aegis);outline-offset:2px}
+
+.wrap{padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px));max-width:1640px;margin:0 auto}
+
+/* Header */
+.top{border-bottom:1px solid var(--line);background:linear-gradient(180deg, rgba(10,12,21,.9), rgba(10,12,21,.6))}
+.top .wrap{display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding-block:14px}
+.brand{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--text)}
+.brand svg{width:40px;height:40px;flex:none}
+.brand b{font-family:var(--f-display);font-weight:800;font-size:22px;letter-spacing:.06em;line-height:1}
+.brand small{display:block;font-family:var(--f-mono);font-size:10.5px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase;margin-top:4px}
+.title-field{display:flex;flex-direction:column;gap:2px;min-width:0}
+.title-field label{font-family:var(--f-mono);font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
+.title-field input{background:transparent;border:0;border-bottom:1px dashed var(--line-2);font-family:var(--f-display);font-weight:600;font-size:17px;padding:2px 0;width:min(260px, 60vw)}
+.title-field input:focus{outline:none;border-bottom-color:var(--aegis)}
+.game-seg{border-radius:999px;padding:4px}
+.game-seg button{border-radius:999px;padding:7px 16px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;flex:none}
+#formatSeg button{white-space:nowrap;padding:8px 12px;flex:1 0 auto}
+#formatSeg{flex-wrap:wrap}
+.game-seg button[aria-pressed="true"]{background:var(--dire);color:#fff;box-shadow:none}
+:root[data-game="pubg"]{--dire:#e07b24;--dire-deep:#6e3a10}
+.tabs{display:flex;gap:4px;margin-left:auto;background:var(--ground-2);border:1px solid var(--line);border-radius:999px;padding:4px}
+.tab{border:0;background:transparent;padding:8px 16px;border-radius:999px;font-family:var(--f-display);font-weight:600;letter-spacing:.04em;color:var(--muted);display:flex;align-items:center;gap:8px}
+.tab .n{font-family:var(--f-mono);font-size:11px;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--line-2)}
+.tab[aria-selected="true"]{background:var(--panel-2);color:var(--text)}
+.tab[aria-selected="true"] .n{background:var(--dire);border-color:var(--dire);color:#fff}
+.icon-btn{border:1px solid var(--line);background:var(--ground-2);border-radius:999px;width:40px;height:40px;display:grid;place-items:center;color:var(--muted)}
+.icon-btn:hover{color:var(--text);border-color:var(--line-2)}
+.icon-btn svg{width:18px;height:18px}
+
+/* Generic */
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);min-width:0}
+.panel-h{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.panel-h h2{margin:0;font-family:var(--f-display);font-size:14px;font-weight:700;letter-spacing:.14em;text-transform:uppercase}
+.panel-b{padding:16px;display:flex;flex-direction:column;gap:16px}
+.eyebrow{font-family:var(--f-mono);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
+.chip{font-family:var(--f-mono);font-size:11px;padding:3px 8px;border-radius:999px;border:1px solid var(--line-2);color:var(--muted);white-space:nowrap}
+.btn{border:1px solid var(--line-2);background:var(--panel-2);border-radius:8px;padding:10px 14px;font-family:var(--f-display);font-weight:600;font-size:14px;letter-spacing:.03em;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:background .15s,border-color .15s,transform .1s}
+.btn:hover:not(:disabled){border-color:var(--muted)}
+.btn:active:not(:disabled){transform:translateY(1px)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.primary{background:var(--dire);border-color:var(--dire);color:#fff}
+.btn.primary:hover:not(:disabled){background:#f05a4c;border-color:#f05a4c}
+.btn.gold{background:var(--aegis);border-color:var(--aegis);color:var(--ink)}
+.btn.ghost{background:transparent}
+.btn.sm{padding:7px 10px;font-size:12.5px}
+.btn svg{width:16px;height:16px}
+.seg{display:flex;background:var(--ground-2);border:1px solid var(--line);border-radius:8px;padding:3px;gap:3px}
+.seg button{flex:1;border:0;background:transparent;border-radius:6px;padding:8px 0;font-family:var(--f-display);font-weight:700;color:var(--muted);min-width:0}
+.seg button[aria-pressed="true"]{background:var(--panel-2);color:var(--text);box-shadow:inset 0 -2px 0 var(--dire)}
+.seg button:disabled{cursor:not-allowed;opacity:.5}
+.field{display:flex;flex-direction:column;gap:8px}
+.field-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.hint{font-size:12.5px;color:var(--muted);margin:0}
+
+/* Draft layout */
+.view{padding-block:22px 48px}
+.draft{display:grid;grid-template-columns:300px minmax(0,1fr) 380px;gap:20px;align-items:start}
+@media (max-width:1250px){.draft{grid-template-columns:280px minmax(0,1fr)}.teams-col{grid-column:1 / -1}}
+@media (max-width:800px){.draft{grid-template-columns:minmax(0,1fr)}.stage{order:-1}}
+
+textarea#roster{width:100%;min-height:260px;resize:vertical;background:var(--ground-2);border:1px solid var(--line);border-radius:8px;padding:12px;font-family:var(--f-mono);font-size:13px;line-height:1.7;color:var(--text)}
+textarea#roster:focus{outline:none;border-color:var(--line-2)}
+textarea#roster[readonly]{opacity:.55}
+.sample-note{font-size:12px;color:var(--aegis);display:flex;gap:8px;align-items:flex-start;margin:0}
+.count-input{display:flex;align-items:center;gap:8px}
+.count-input input[type=number]{width:72px;background:var(--ground-2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-family:var(--f-mono)}
+.check{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);cursor:pointer}
+.check input{accent-color:var(--dire)}
+.summary{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.summary div{background:var(--ground-2);border:1px solid var(--line);border-radius:8px;padding:10px;text-align:center}
+.summary b{display:block;font-family:var(--f-display);font-size:22px;font-variant-numeric:tabular-nums}
+.summary span{font-family:var(--f-mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+
+/* Stage */
+.stage{display:flex;flex-direction:column;align-items:center;gap:18px;padding-top:4px}
+.onclock{display:flex;align-items:center;gap:14px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:8px 18px 8px 8px;max-width:100%}
+.onclock .dot{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-family:var(--f-display);font-weight:800;color:#fff;background:var(--dire);flex:none}
+.onclock .txt{min-width:0}
+.onclock .txt div:last-child{font-family:var(--f-display);font-weight:700;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wheel-box{position:relative;width:min(100%, 600px);aspect-ratio:1;max-width:100%}
+.wheel-box canvas{width:100%;height:100%;display:block;cursor:pointer;border-radius:50%}
+.pointer{position:absolute;left:50%;top:-6px;transform:translateX(-50%);width:44px;height:54px;filter:drop-shadow(0 4px 8px rgba(0,0,0,.6));pointer-events:none;z-index:2}
+.pointer.bump{animation:bump .12s ease-out}
+@keyframes bump{50%{transform:translateX(-50%) rotate(-12deg)}}
+.reveal{position:absolute;inset:18%;border-radius:50%;display:grid;place-items:center;text-align:center;pointer-events:none;z-index:3}
+.reveal-card{background:rgba(10,12,21,.92);border:1px solid var(--aegis);border-radius:14px;padding:18px 26px;box-shadow:0 20px 60px rgba(0,0,0,.6), 0 0 0 6px rgba(227,178,79,.12);animation:pop .35s cubic-bezier(.2,1.4,.4,1);max-width:100%}
+.reveal-card .eyebrow{color:var(--aegis)}
+.reveal-card .who{font-family:var(--f-display);font-weight:800;font-size:clamp(22px,4.4vw,38px);line-height:1.1;margin:6px 0;word-break:break-word}
+.reveal-card .where{font-family:var(--f-display);font-weight:600;color:var(--muted)}
+.reveal-card .where b{color:var(--text)}
+@keyframes pop{from{transform:scale(.7);opacity:0}}
+.controls{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+/* multi-wheel stage */
+.draft.multi{grid-template-columns:300px minmax(0,1fr)}
+.draft.multi .mstage{grid-column:1 / -1}
+.draft.multi .teams-col{grid-column:auto}
+.draft.multi .team-grid{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+@media (max-width:1250px){.draft.multi{grid-template-columns:280px minmax(0,1fr)}}
+@media (max-width:800px){.draft.multi{grid-template-columns:minmax(0,1fr)}}
+.mstage{padding:16px;display:flex;flex-direction:column;gap:16px}
+.mhead{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.mhead .onclock{margin-right:auto}
+.mhead .controls{justify-content:flex-end}
+.wheels{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,300px));justify-content:center;gap:14px}
+.wcard{background:var(--ground-2);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:10px;align-items:stretch;min-width:0;transition:border-color .3s}
+.wcard.active{border-color:var(--aegis)}
+.wcard.dim{opacity:.55}
+.wc-h{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.wc-h b{font-family:var(--f-display);font-weight:800;letter-spacing:.06em;text-transform:uppercase;font-size:14px}
+.wc-sub{font-family:var(--f-mono);font-size:10.5px;color:var(--dim);letter-spacing:.04em}
+.wbox{position:relative;width:100%;aspect-ratio:1;max-width:100%}
+.wbox canvas{width:100%;height:100%;display:block;cursor:pointer;border-radius:50%}
+.wbox .pointer{width:14%;height:auto;top:-5%}
+.wres{min-height:36px;font-size:12.5px;color:var(--muted);text-align:center;line-height:1.35}
+.wres b{display:block;font-family:var(--f-display);font-size:15px;color:var(--aegis);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wcard textarea{width:100%;min-height:150px;resize:vertical;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px;font-family:var(--f-mono);font-size:11.5px;line-height:1.6;color:var(--text)}
+.wcard textarea:focus{outline:none;border-color:var(--aegis)}
+.wcard .wt-hint{font-size:11px;color:var(--dim);margin:-4px 0 0}
+.wadd{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+.wadd input{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 9px;min-width:0;font-size:13px}
+.wadd input:focus{outline:none;border-color:var(--aegis)}
+.wwarn{margin:0;font-size:11.5px;color:var(--dire);line-height:1.4}
+.wlist{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--panel);max-height:230px;overflow-y:auto}
+.wlist li{display:grid;grid-template-columns:minmax(0,1fr) auto auto 26px;gap:6px;align-items:center;padding:3px 4px 3px 10px;font-size:13px}
+.wlist li + li{border-top:1px solid var(--line)}
+.wlist .wn{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wlist .wm{font-family:var(--f-mono);font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.wlist .wd{font-family:var(--f-mono);font-size:9.5px;color:var(--radiant);letter-spacing:.04em}
+.wlist .wdel{border:0;background:transparent;color:var(--dim);font-size:18px;line-height:1;width:26px;height:26px;border-radius:6px}
+.wlist .wdel:hover{color:var(--dire);background:var(--panel-2)}
+.wlist .wempty{display:block;color:var(--dim);font-size:12px;padding:10px;text-align:center}
+.wbulk summary{cursor:pointer;font-size:12px;color:var(--muted);font-family:var(--f-display);font-weight:600}
+.wbulk summary:hover{color:var(--text)}
+.wbulk[open] summary{margin-bottom:8px}
+.unwheeled{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12.5px;color:var(--muted)}
+.unwheeled button{border:1px dashed var(--line-2);background:transparent;border-radius:4px;padding:3px 8px;font-size:12.5px;color:var(--text)}
+.unwheeled button:hover{border-color:var(--aegis);color:var(--aegis)}
+.slots li .rk.w{font-size:10px;color:var(--aegis)}
+.btn.spin{padding:14px 34px;font-size:17px;letter-spacing:.12em;text-transform:uppercase;font-weight:800}
+.kbd{font-family:var(--f-mono);font-size:11px;color:var(--dim)}
+.kbd kbd{font-family:inherit;border:1px solid var(--line-2);border-bottom-width:2px;border-radius:4px;padding:1px 5px;color:var(--muted)}
+
+/* Teams */
+.teams-col .panel-b{gap:12px}
+.team-grid{display:grid;grid-template-columns:1fr;gap:12px}
+@media (max-width:1250px){.team-grid{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}}
+.team{background:var(--ground-2);border:1px solid var(--line);border-radius:8px;overflow:hidden;transition:border-color .3s, box-shadow .3s}
+.team.next{border-color:var(--dire);box-shadow:0 0 0 1px var(--dire) inset}
+.team.flash{animation:flash 1s ease-out}
+@keyframes flash{0%{box-shadow:0 0 0 2px var(--aegis), 0 0 30px rgba(227,178,79,.35)}100%{box-shadow:none}}
+.team-h{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.team-h .badge{width:28px;height:28px;border-radius:6px;display:grid;place-items:center;font-family:var(--f-display);font-weight:800;font-size:13px;color:var(--ink);flex:none}
+.team-h input{flex:1;min-width:0;background:transparent;border:0;font-family:var(--f-display);font-weight:700;font-size:15px;padding:2px 0;border-bottom:1px dashed transparent}
+.team-h input:hover{border-bottom-color:var(--line-2)}
+.team-h input:focus{outline:none;border-bottom-color:var(--aegis)}
+.team-h .chip{font-variant-numeric:tabular-nums}
+.slots{list-style:none;margin:0;padding:4px 0}
+.slots li{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 12px;font-size:14px;min-height:38px}
+.slots li .rk{font-family:var(--f-mono);font-size:11px;color:var(--dim);text-align:center}
+.slots li .pl{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0}
+.slots li .pl .nm2{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.rp{font-family:var(--f-mono);font-size:10.5px;font-weight:600;padding:2px 7px;border-radius:4px;background:rgba(227,178,79,.12);color:var(--aegis);white-space:nowrap;letter-spacing:.02em}
+.slots li.edit{grid-template-columns:22px minmax(0,1fr) 62px 68px 26px;gap:6px;padding:4px 8px 4px 12px}
+.slots li.edit input{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 7px;min-width:0;font-size:13px}
+.slots li.edit input:focus{outline:none;border-color:var(--aegis)}
+.slots li.edit input[type=number]{font-family:var(--f-mono);text-align:right;-moz-appearance:textfield}
+.slots li.edit input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
+.slots li.edit input:disabled{opacity:.4}
+.slots li.edit .rm{border:0;background:transparent;color:var(--dim);font-size:18px;width:26px;height:26px;border-radius:6px}
+.slots li.edit .rm:hover{color:var(--dire);background:var(--panel-2)}
+.tedit{border:1px solid var(--line-2);background:transparent;border-radius:6px;padding:4px 10px;font-family:var(--f-display);font-weight:600;font-size:12px;color:var(--muted)}
+.tedit:hover{color:var(--text);border-color:var(--muted)}
+.tedit[aria-pressed="true"]{background:var(--aegis);border-color:var(--aegis);color:var(--ink)}
+.edit-hint{font-size:11.5px;color:var(--muted);padding:2px 12px 8px;margin:0}
+.slots li .mm{font-family:var(--f-mono);font-size:11.5px;color:var(--muted);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.slots li .mm i{font-style:normal;font-size:10px;margin-left:6px;letter-spacing:.04em}
+.slots li .mm.est{color:var(--dim)}
+.team-h .avg{font-family:var(--f-mono);font-size:11px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.balance{background:var(--ground-2);border:1px solid var(--line);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.bal-row{display:grid;grid-template-columns:10px minmax(0,110px) minmax(0,1fr) 46px;gap:8px;align-items:center;font-size:12.5px}
+.bal-row .sw{width:10px;height:10px;border-radius:3px}
+.bal-row .bn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+.bal-row .track{height:8px;background:var(--panel-2);border-radius:4px;overflow:hidden}
+.bal-row .fill{height:100%;border-radius:4px;transition:width .4s}
+.bal-row .bv{font-family:var(--f-mono);font-size:11.5px;text-align:right;font-variant-numeric:tabular-nums}
+.chip.good{color:var(--radiant);border-color:var(--radiant-deep)}
+.chip.warn{color:var(--aegis);border-color:rgba(227,178,79,.4)}
+.chip.bad{color:var(--dire);border-color:var(--dire-deep)}
+.seg.wide button{font-size:13px;padding:8px 6px}
+.add-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:6px}
+.add-row #newName{grid-column:1 / -1}
+.add-row input,.plist input{background:var(--ground-2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0;font-size:14px}
+.add-row input:focus,.plist input:focus{outline:none;border-color:var(--aegis)}
+.add-row input[type=number],.plist input{font-family:var(--f-mono);-moz-appearance:textfield}
+.add-row input::-webkit-inner-spin-button,.plist input::-webkit-inner-spin-button{-webkit-appearance:none}
+.add-row input:disabled,.plist input:disabled{opacity:.55}
+.plist{list-style:none;margin:0;padding:0;max-height:300px;overflow-y:auto;border:1px solid var(--line);border-radius:8px;background:var(--ground-2)}
+.plist li{display:grid;grid-template-columns:minmax(0,1fr) 60px 62px 26px;gap:5px;align-items:center;padding:4px 4px 4px 10px;font-size:13.5px}
+.plist .pn small{display:block;font-family:var(--f-mono);font-size:9.5px;font-weight:400;letter-spacing:.04em}
+.plist input.ri{text-align:left;font-family:var(--f-body)}
+.plist li + li{border-top:1px solid var(--line)}
+.plist .pn{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.plist input{padding:4px 6px;font-size:12.5px;text-align:right;border-radius:6px}
+.plist .md{font-family:var(--f-mono);font-size:10px;letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plist .rm{border:0;background:transparent;color:var(--dim);font-size:18px;line-height:1;width:28px;height:28px;border-radius:6px}
+.plist .rm:hover:not(:disabled){color:var(--dire);background:var(--panel-2)}
+.plist .rm:disabled{opacity:.3;cursor:not-allowed}
+textarea.dbox{width:100%;min-height:150px;resize:vertical;background:var(--ground-2);border:1px solid var(--line);border-radius:8px;padding:10px;font-family:var(--f-mono);font-size:12px;line-height:1.55;color:var(--text)}
+textarea.dbox:focus{outline:none;border-color:var(--aegis)}
+.seg.mini{padding:2px}
+.seg.mini button{font-size:12px;padding:5px 10px;font-weight:600}
+.dprev{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--ground-2)}
+.dprev table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+.dprev th{position:sticky;top:0;background:var(--panel-2);font-family:var(--f-mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);font-weight:400;text-align:left;padding:6px 8px}
+.dprev td{padding:5px 8px;border-top:1px solid var(--line);white-space:nowrap;max-width:120px;overflow:hidden;text-overflow:ellipsis}
+.dprev td.n{text-align:right;font-family:var(--f-mono)}
+.dprev td.r{color:var(--muted);font-size:11.5px}
+.dprev tr.dupe td:first-child::after{content:" · updated";color:var(--aegis);font-size:10.5px}
+.dprev td.none{color:var(--dire)}
+.slots li .pl small{display:block;font-family:var(--f-mono);font-size:10px;font-weight:400;color:var(--dim);letter-spacing:.02em;overflow:hidden;text-overflow:ellipsis}
+.plist .empty-li{display:block;color:var(--dim);font-size:12.5px;padding:14px 10px;text-align:center}
+.slots li.empty .pl{color:var(--dim);font-weight:400;font-style:italic;font-size:13px}
+.slots li.fresh .nm2{color:var(--aegis)}
+.bench{border:1px dashed var(--line-2);border-radius:8px;padding:10px 12px}
+.bench .list{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.bench .list span{font-size:12.5px;background:var(--panel-2);border-radius:4px;padding:3px 8px}
+.teams-actions{display:flex;gap:8px;flex-wrap:wrap}
+.teams-actions .btn{flex:1}
+
+/* Bracket view */
+.b-toolbar{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+.b-toolbar .field{min-width:220px}
+.b-toolbar .spacer{flex:1}
+.b-head{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-bottom:6px}
+.b-head h1{margin:0;font-family:var(--f-display);font-weight:800;font-size:clamp(26px,4vw,40px);letter-spacing:.02em;text-wrap:balance}
+.b-head p{margin:0;color:var(--muted)}
+.champion{display:flex;align-items:center;gap:18px;background:linear-gradient(90deg, rgba(227,178,79,.18), rgba(227,178,79,.03));border:1px solid rgba(227,178,79,.55);border-radius:var(--r);padding:16px 20px;margin-bottom:18px}
+.champion svg{width:48px;height:48px;flex:none}
+.champion .eyebrow{color:var(--aegis)}
+.champion .nm{font-family:var(--f-display);font-weight:800;font-size:clamp(20px,3vw,30px)}
+.champion .roster{color:var(--muted);font-size:13px}
+.bracket-scroll{overflow-x:auto;padding-bottom:12px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r)}
+.bracket-inner{position:relative;display:flex;gap:56px;padding:20px;min-width:max-content;align-items:stretch}
+.bracket-inner svg.links{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.round{display:flex;flex-direction:column;width:236px}
+.round-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.round-h b{font-family:var(--f-display);font-weight:700;letter-spacing:.08em;text-transform:uppercase;font-size:13px}
+.round-h select{background:var(--ground-2);border:1px solid var(--line);border-radius:6px;font-family:var(--f-mono);font-size:11px;padding:3px 4px;color:var(--muted)}
+.round-matches{flex:1;display:flex;flex-direction:column;justify-content:space-around;gap:18px}
+.match{position:relative;background:var(--ground-2);border:1px solid var(--line);border-radius:8px;overflow:hidden;z-index:1}
+.match-id{position:absolute;left:-1px;top:-1px;font-family:var(--f-mono);font-size:9.5px;color:var(--dim);padding:2px 6px;background:var(--panel);border-right:1px solid var(--line);border-bottom:1px solid var(--line);border-bottom-right-radius:6px;display:none}
+.slot{display:grid;grid-template-columns:26px minmax(0,1fr) 40px;align-items:center;min-height:38px}
+.slot + .slot{border-top:1px solid var(--line)}
+.slot .sd{font-family:var(--f-mono);font-size:11px;color:var(--dim);text-align:center;font-variant-numeric:tabular-nums}
+.slot .nm{border:0;background:transparent;text-align:left;padding:8px 6px;font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.slot .nm:disabled{cursor:default}
+.slot .nm:not(:disabled):hover{color:var(--aegis)}
+.slot input{width:100%;height:100%;border:0;border-left:1px solid var(--line);background:transparent;text-align:center;font-family:var(--f-mono);font-size:13px;font-variant-numeric:tabular-nums;-moz-appearance:textfield}
+.slot input::-webkit-inner-spin-button{-webkit-appearance:none}
+.slot input:focus{outline:none;background:var(--panel-2)}
+.slot.tbd .nm{color:var(--dim);font-weight:400;font-style:italic}
+.slot.bye .nm{color:var(--dim);font-weight:400;font-family:var(--f-mono);font-size:11px;letter-spacing:.12em}
+.slot.win{background:linear-gradient(90deg, rgba(69,209,160,.16), transparent 70%)}
+.slot.win .sd{color:var(--radiant)}
+.slot.win::before{content:"";position:absolute;left:0;width:3px;height:38px;background:var(--radiant)}
+.slot{position:relative}
+.slot.lose .nm{color:var(--dim);text-decoration:line-through;text-decoration-color:var(--dire-deep)}
+.match.final{border-color:rgba(227,178,79,.6)}
+.b-empty{padding:48px 20px;text-align:center;color:var(--muted)}
+.b-empty h3{font-family:var(--f-display);color:var(--text);font-size:20px;margin:0 0 6px}
+
+/* Round robin */
+.rr{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:20px;align-items:start}
+@media (max-width:1000px){.rr{grid-template-columns:minmax(0,1fr)}}
+.pts-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.pts-bar input{width:70px;background:var(--ground-2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-family:var(--f-mono)}
+table.pts{border-collapse:collapse;font-variant-numeric:tabular-nums;min-width:100%}
+table.pts th{font-family:var(--f-mono);font-size:10.5px;letter-spacing:.08em;color:var(--dim);font-weight:400;padding:6px 6px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
+table.pts th.tn,table.pts td.tn{text-align:left;padding-left:14px;white-space:nowrap;font-weight:600}
+table.pts td{padding:4px 3px;border-bottom:1px solid var(--line);text-align:center}
+table.pts td.n{font-family:var(--f-mono);font-weight:600;padding:4px 14px;text-align:right}
+table.pts th.m{border-left:1px solid var(--line)}
+table.pts td.ml{border-left:1px solid var(--line)}
+table.pts input{width:40px;background:var(--ground-2);border:1px solid var(--line);border-radius:6px;padding:5px 2px;text-align:center;font-family:var(--f-mono);font-size:13px}
+table.pts input:focus{outline:none;border-color:var(--aegis)}
+table.pts input.dup{border-color:var(--dire);color:var(--dire)}
+.rr-rounds{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
+.rr-round h3{margin:0 0 8px;font-family:var(--f-display);font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.rr-round .match{margin-bottom:10px}
+table.stand{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+table.stand th{font-family:var(--f-mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);text-align:left;font-weight:400;padding:8px 10px;border-bottom:1px solid var(--line)}
+table.stand td{padding:10px;border-bottom:1px solid var(--line)}
+table.stand td.n{text-align:right;font-family:var(--f-mono)}
+table.stand th.n{text-align:right}
+table.stand tr:first-child td{color:var(--aegis)}
+table.stand td:nth-child(2){font-weight:600}
+
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom, 0px));transform:translateX(-50%) translateY(20px);opacity:0;background:var(--panel-2);border:1px solid var(--line-2);border-radius:8px;padding:10px 16px;font-weight:600;transition:all .25s;z-index:50;pointer-events:none}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+#confetti{position:fixed;inset:0;pointer-events:none;z-index:40;width:100%;height:100%}
+.copybox{width:100%;min-height:120px;background:var(--ground-2);border:1px solid var(--line);border-radius:8px;font-family:var(--f-mono);font-size:12px;padding:10px}
+footer{border-top:1px solid var(--line);color:var(--dim);font-size:12px}
+footer .wrap{padding-block:18px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+
+@media (max-width:640px){
+  .tabs{margin-left:0;width:100%}
+  .game-seg{width:100%}
+  .tab{flex:1;justify-content:center}
+  .slots li .mm i{display:none}
+}
+@media (prefers-reduced-motion: reduce){
+  *{animation-duration:.01ms!important;transition-duration:.01ms!important}
+}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#draft" aria-label="HASTE Gaming home">
+      <svg viewBox="0 0 48 48" aria-hidden="true">
+        <defs><linearGradient id="hg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff6a4d"/><stop offset="1" stop-color="#b8231a"/></linearGradient></defs>
+        <path d="M24 2 44 13v22L24 46 4 35V13z" fill="#131828" stroke="url(#hg)" stroke-width="2.5"/>
+        <path d="M27 9 14 27h9l-3 12 14-19h-9z" fill="url(#hg)"/>
+      </svg>
+      <span><b>HASTE GAMING</b><small id="brandSub">Dota 2 Inhouse Draft</small></span>
+    </a>
+    <div class="seg game-seg" id="gameSeg" role="group" aria-label="Game">
+      <button type="button" data-game="dota">Dota 2</button>
+      <button type="button" data-game="pubg">PUBG</button>
+    </div>
+    <div class="title-field">
+      <label for="tTitle">Event</label>
+      <input id="tTitle" maxlength="48" spellcheck="false">
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Steps">
+      <button class="tab" role="tab" id="tab-draft" data-view="draft"><span class="n">1</span>Team Draft</button>
+      <button class="tab" role="tab" id="tab-bracket" data-view="bracket"><span class="n">2</span>Bracket</button>
+    </nav>
+    <a class="icon-btn" href="/" title="Back to Haste Casino" aria-label="Back to Haste Casino"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 3l9 8M5 9.5V21h5v-6h4v6h5V9.5"/></svg></a>
+    <button class="icon-btn" id="muteBtn" title="Sound on" aria-label="Toggle sound"></button>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- DRAFT -->
+  <section class="view" id="view-draft">
+    <div class="draft" id="draftGrid">
+      <section class="panel mstage" id="mstage" hidden>
+        <div class="mhead">
+          <div class="onclock">
+            <span class="dot" id="mDot">1</span>
+            <div class="txt"><div class="eyebrow" id="mLabel">Next team</div><div id="mTeam">Team Haste</div></div>
+          </div>
+          <div class="controls">
+            <button class="btn primary spin" id="spinAllBtn" type="button">Spin all wheels</button>
+            <button class="btn" id="autoBtn2" type="button">Auto-draft all</button>
+            <button class="btn ghost" id="instantBtn2" type="button">Instant teams</button>
+            <button class="btn ghost" id="editWheelsBtn" type="button" aria-pressed="false">Edit wheels</button>
+            <button class="btn ghost" id="resetBtn2" type="button">Reset draft</button>
+          </div>
+        </div>
+        <div class="wheels" id="wheels"></div>
+        <div class="unwheeled" id="unwheeled" hidden></div>
+        <div class="kbd" style="text-align:center"><kbd>Space</kbd> spin all · click a wheel to spin only that one · each team gets one player from every wheel</div>
+      </section>
+      <aside class="panel">
+        <div class="panel-h"><h2>Player Pool</h2><span class="chip" id="poolChip">0 players</span></div>
+        <div class="panel-b">
+          <div class="field">
+            <div class="seg wide" id="entrySeg" role="group" aria-label="How to add players">
+              <button type="button" data-entry="form">Manual</button>
+              <button type="button" data-entry="paste">Paste list</button>
+              <button type="button" data-entry="discord">Discord</button>
+            </div>
+            <div id="entryDiscord" class="field">
+              <label class="eyebrow" for="discordBox">Paste sign-up messages from Discord</label>
+              <textarea id="discordBox" class="dbox" spellcheck="false" placeholder="DISCORD: Pouf&#10;DOTA IGN: Pouf&#10;PEAK MMR: 4500&#10;ROLE: 1,2,3&#10;&#10;Paste the whole channel. Chat lines and timestamps are skipped."></textarea>
+              <div class="field-row"><span class="eyebrow">Name on wheel</span>
+                <div class="seg mini" id="nameSeg" role="group" aria-label="Name on wheel"><button type="button" data-name="discord">Discord</button><button type="button" data-name="ign">IGN</button></div>
+              </div>
+              <label class="check" id="latestWrap" hidden><input type="checkbox" id="latestOnly"> <span id="latestLabel">Only sign-ups after the last ----- line</span></label>
+              <p class="hint" id="dStatus"></p>
+              <div class="dprev" id="dPrev" hidden></div>
+              <div class="field-row">
+                <button class="btn primary sm" id="dLoad" type="button">Load into wheel</button>
+                <button class="btn sm ghost" id="dAdd" type="button">Add to pool</button>
+              </div>
+            </div>
+            <div id="entryForm" class="field">
+              <form id="addForm" class="add-row" autocomplete="off">
+                <input id="newName" maxlength="32" placeholder="Player name" aria-label="Player name" required>
+                <input id="newMMR" type="number" min="0" max="15000" inputmode="numeric" placeholder="MMR" aria-label="MMR">
+                <input id="newRole" maxlength="16" placeholder="Role e.g. 1/2" aria-label="Role">
+                <button class="btn primary sm" type="submit">Add</button>
+              </form>
+              <ul class="plist" id="plist"></ul>
+            </div>
+            <div id="entryPaste" class="field">
+            <label class="eyebrow" for="roster">One player per line · name, <span class="sk">MMR</span>, role</label>
+            <textarea id="roster" spellcheck="false" placeholder="AshWalker, 5200, 1/2&#10;b1ink, 3400, 4/5&#10;CryoMancer, 6100"></textarea>
+            <p class="hint" id="pasteNote" style="color:var(--aegis)" hidden></p>
+            </div>
+            <p class="sample-note" id="sampleNote" hidden>Example players loaded. Replace them with your own roster.</p>
+            <p class="hint" id="mmrHint"></p>
+            <div class="field-row">
+              <button class="btn sm ghost" id="shuffleRoster" type="button">Shuffle</button>
+              <button class="btn sm ghost" id="sortRoster" type="button">Sort by <span class="sk">MMR</span></button>
+              <button class="btn sm ghost" id="clearRoster" type="button">Clear</button>
+            </div>
+          </div>
+          <div class="field">
+            <span class="eyebrow">Wheels</span>
+            <div class="seg wide" id="wheelSeg" role="group" aria-label="Wheel layout">
+              <button type="button" data-wm="multi" id="wmMulti">5 wheels</button>
+              <button type="button" data-wm="single">1 wheel</button>
+            </div>
+          </div>
+          <div class="field">
+            <span class="eyebrow">Draft mode</span>
+            <div class="seg wide" id="modeSeg" role="group" aria-label="Draft mode">
+              <button type="button" data-mode="balanced">Balanced by <span class="sk">MMR</span></button>
+              <button type="button" data-mode="random">Pure random</button>
+            </div>
+            <p class="hint" id="modeHint"></p>
+          </div>
+          <div class="field">
+            <div class="field-row"><span class="eyebrow">Players per team</span><span class="chip" id="sizeLabel">5v5</span></div>
+            <div class="seg" id="sizeSeg" role="group" aria-label="Players per team"></div>
+            <p class="hint" id="sizeHint" hidden></p>
+          </div>
+          <div class="field">
+            <span class="eyebrow">Number of teams</span>
+            <div class="count-input">
+              <input type="number" id="teamCount" min="2" max="64" aria-label="Number of teams">
+              <label class="check"><input type="checkbox" id="autoCount"> Auto from pool</label>
+            </div>
+          </div>
+          <div class="summary">
+            <div><b id="sumTeams">0</b><span>Teams</span></div>
+            <div><b id="sumLeft">0</b><span>In wheel</span></div>
+            <div><b id="sumSubs">0</b><span>Subs</span></div>
+          </div>
+          <p class="hint" id="lockHint" hidden>Draft in progress. Reset the draft to edit the pool or team settings.</p>
+        </div>
+      </aside>
+
+      <section class="stage" id="singleStage">
+        <div class="onclock" id="onclock">
+          <span class="dot" id="onclockDot">1</span>
+          <div class="txt"><div class="eyebrow" id="onclockLabel">On the clock</div><div id="onclockTeam">Team Haste</div></div>
+        </div>
+        <div class="wheel-box" id="wheelBox">
+          <svg class="pointer" id="pointer" viewBox="0 0 44 54" aria-hidden="true">
+            <path d="M22 52 4 14a19 19 0 1 1 36 0z" fill="#e3b24f" stroke="#0a0c15" stroke-width="2.5"/>
+            <circle cx="22" cy="17" r="6" fill="#0a0c15"/>
+          </svg>
+          <canvas id="wheel" aria-label="Player wheel. Click to spin." role="img"></canvas>
+          <div class="reveal" id="reveal" hidden></div>
+        </div>
+        <div class="controls">
+          <button class="btn primary spin" id="spinBtn" type="button">Spin</button>
+          <button class="btn" id="autoBtn" type="button">Auto-draft all</button>
+          <button class="btn ghost" id="instantBtn" type="button">Instant teams</button>
+          <button class="btn ghost" id="resetBtn" type="button">Reset draft</button>
+        </div>
+        <div class="kbd"><kbd>Space</kbd> spin · <kbd>A</kbd> auto-draft · every team gets one pick per round</div>
+      </section>
+
+      <aside class="panel teams-col">
+        <div class="panel-h"><h2>Teams</h2><span class="chip" id="picksChip">0 / 0 picked</span></div>
+        <div class="panel-b">
+          <div class="balance" id="balance" hidden>
+            <div class="field-row"><span class="eyebrow">Team strength · avg <span class="sk">MMR</span></span><span class="chip" id="spreadChip">Spread 0</span></div>
+            <div id="balBars"></div>
+            <button class="btn sm" id="optimizeBtn" type="button" hidden>Fine-tune balance</button>
+          </div>
+          <datalist id="allPlayers"></datalist>
+          <div class="team-grid" id="teamGrid"></div>
+          <div class="bench" id="bench" hidden><span class="eyebrow">Subs (no open slot)</span><div class="list" id="benchList"></div></div>
+          <div class="teams-actions">
+            <button class="btn" id="copyTeams" type="button">Copy for Discord</button>
+            <button class="btn gold" id="toBracket" type="button">Build bracket</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- BRACKET -->
+  <section class="view" id="view-bracket" hidden>
+    <div class="b-head"><h1 id="bTitle">HASTE Cup</h1><p id="bSub"></p></div>
+    <div class="b-toolbar">
+      <div class="field">
+        <span class="eyebrow">Format</span>
+        <div class="seg" id="formatSeg" role="group" aria-label="Format">
+          <button type="button" data-format="single">Single Elim</button>
+          <button type="button" data-format="double">Double Elim</button>
+          <button type="button" data-format="rr">Round Robin</button>
+          <button type="button" data-format="points">Points Table</button>
+        </div>
+      </div>
+      <div class="spacer"></div>
+      <button class="btn" id="mmrSeedBtn" type="button">Seed by <span class="sk">MMR</span></button>
+      <button class="btn" id="reseedBtn" type="button">Shuffle seeds</button>
+      <button class="btn ghost" id="clearResults" type="button">Clear results</button>
+      <button class="btn" id="copyBracket" type="button">Copy results</button>
+    </div>
+    <div class="champion" id="champion" hidden></div>
+    <div id="bracketHost"></div>
+    <p class="hint" id="bHint" style="margin-top:12px">Click a team name to advance it. Scores are optional. Changing an earlier result clears the matches that depended on it.</p>
+  </section>
+</main>
+
+<footer><div class="wrap"><span>HASTE GAMING · inhouse draft &amp; bracket tool</span><span>Saved in this browser automatically</span></div></footer>
+<canvas id="confetti" hidden></canvas>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+'use strict';
+const RUNES = ['Haste','Arcane','Illusion','Regen','Bounty','Shield','Water','Wisdom','Invisibility','Amplify','Lotus','Power'];
+const POS = ['Pos 1 · Carry','Pos 2 · Mid','Pos 3 · Offlane','Pos 4 · Soft Sup','Pos 5 · Hard Sup'];
+const TEAM_COLORS = ['#e5483b','#45d1a0','#e3b24f','#5b8cf0','#b06cf0','#f08a3c','#3cc5e0','#e86aa8','#9bd14a','#d9d2c0','#7a8cff','#ff9e7a'];
+const WHEEL_COLORS = [['#c73a2f','#fff'],['#1f8a6a','#fff'],['#c9952f','#0a0c15'],['#3459b8','#fff'],['#7c3fb5','#fff'],['#2b334f','#ebe8e1']];
+const SAMPLE = ['AshWalker, 6850, 1/2','b1ink, 3420, 4/5','CryoMancer, 5100, 3','d4wnbreaker, 2310, 5','EmberKid, 7400, 2','frostbyte, 4380, 4','GankSquad, 1890, 4/5','hexed_, 5630, 1','IronWill, 3950, 3/4','JuggMain, 2780, 1','Kaizen, 6120, 2/3','LotusPool, 4720, 5','midOrFeed, 3080, 2','NightStalkr, 5480, 3','OgreLuck, 1520, any','PudgeHook, 4010, 4','QuellBlade, 2950, 1/3','RoshPit, 6400, 1','SilentType, 3660, 5','TP_Late, 4890, 4/5'];
+const MEDALS = [[0,'Herald','#9b8a68'],[770,'Guardian','#8fae98'],[1540,'Crusader','#6fb7b0'],[2310,'Archon','#6f9bf2'],[3080,'Legend','#45d1a0'],[3850,'Ancient','#d4ae5c'],[4620,'Divine','#b98af2'],[5620,'Immortal','#ef6a5e']];
+const medal = v => { const T = (typeof S !== 'undefined' && S) ? G().tiers : MEDALS; let m = T[0]; for (const x of T) if (v >= x[0]) m = x; return m; };
+const PUBG_SAMPLE = ['ChickenDin, 5200, IGL','AWMstrong, 4900, Sniper','ShadowFrag, 4650, IGL','PeekRight, 4400, Fragger','RedZone, 4100, Sniper','NadeQueen, 3900, Support','FlareGun, 3800, Fragger','BlueChip, 3600, Fragger','DropHot, 3400, Fragger','ZoneRunner, 3200, Fragger','VehicleKing, 3000, Driver','PanGuard, 2800, Support','SmokeCover, 2600, Support','CircleRat, 2500, Support','LootGoblin, 2300, Support','BridgeCamp, 2100, Sniper'];
+const PUBG_TIERS = [[0,'Bronze','#9b8a68'],[1500,'Silver','#aab4c8'],[2000,'Gold','#d4ae5c'],[2500,'Platinum','#6fb7b0'],[3000,'Diamond','#6f9bf2'],[3500,'Crown','#b98af2'],[4000,'Ace','#ef6a5e'],[4500,'Ace Master','#ef6a5e'],[4800,'Ace Dominator','#f08a3c'],[5100,'Conqueror','#e3b24f']];
+const PUBG_MAPS = ['Erangel','Miramar','Sanhok','Vikendi','Taego','Deston','Rondo','Karakin','Paramo','Haven','Livik','Nusa'];
+const GAMES = {
+  dota: { name:'Dota 2', sub:'Dota 2 Inhouse Draft', skill:'MMR', sizes:[1,2,3,4,5,6], tiers:MEDALS, teamWords:RUNES, sample:SAMPLE, title:'HASTE Cup', size:5, format:'single',
+          sizeBtn: n => String(n), sizeLabel: n => n === 6 ? '5v5 + sub' : `${n}v${n}`,
+          tierAlias:{} ,
+          discordHint:'DISCORD: Pouf&#10;DOTA IGN: Pouf&#10;PEAK MMR: 4500&#10;ROLE: 1,2,3&#10;&#10;Paste the whole channel. Chat lines and timestamps are skipped.',
+          pasteHint:'AshWalker, 5200, 1/2&#10;b1ink, 3400, 4/5&#10;CryoMancer, 6100' },
+  pubg: { name:'PUBG', sub:'PUBG Tournament Draft', skill:'Rating', sizes:[1,2,3,4], tiers:PUBG_TIERS, teamWords:PUBG_MAPS, sample:PUBG_SAMPLE, title:'HASTE PUBG Cup', size:4, format:'points',
+          sizeBtn: n => ['Solo','Duo','Trio','Squad'][n-1], sizeLabel: n => ['Solo','Duo','Trio','Squad'][n-1],
+          tierAlias:{ survivor:5100, master:4200, crystal:2800, elite:3200 },
+          discordHint:'DISCORD: Pouf&#10;PUBG IGN: Pouf&#10;TIER: Ace (or RP: 4200, or KD: 3.1)&#10;ROLE: IGL&#10;&#10;Paste the whole channel. Chat lines and timestamps are skipped.',
+          pasteHint:'ChickenDin, 5200, IGL&#10;NadeQueen, 3900, Support&#10;ZoneRunner, 3200, Fragger' }
+};
+const G = () => GAMES[S.game] || GAMES.dota;
+const SK = () => G().skill;
+const keyFor = g => g === 'pubg' ? 'haste-pubg-v1' : 'haste-draft-v1';
+const GAME_KEY = 'haste-game';
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const defaults = (g = 'dota') => ({ game:g, title:GAMES[g].title, roster:GAMES[g].sample.join('\n'), sample:true, size:GAMES[g].size, autoCount:true, count:4, names:{}, teams:[], bench:[], picks:0, locked:false, lastPick:null, format:GAMES[g].format, seeds:null, results:{}, series:{}, muted:false, mode:'balanced', entry:'form', discordText:'', importName:'discord', latestOnly:true, roles:{}, wheelMode:'multi', wheelOf:{} });
+function loadGame(g){
+  let s;
+  try { s = Object.assign(defaults(g), JSON.parse(localStorage.getItem(keyFor(g)) || 'null') || {}); } catch { s = defaults(g); }
+  s.game = g;
+  if (s.sample && !/\d/.test(s.roster) && !s.locked) s.roster = GAMES[g].sample.join('\n');
+  if (!s.discordDefault){ s.importName = 'discord'; s.discordDefault = true; }
+  if (!GAMES[g].sizes.includes(s.size)) s.size = GAMES[g].size;
+  if (!s.pts) s.pts = { matches: 4, data: {} };
+  return s;
+}
+let S = loadGame((() => { try { return localStorage.getItem(GAME_KEY) === 'pubg' ? 'pubg' : 'dota'; } catch { return 'dota'; } })());
+const save = () => { try { localStorage.setItem(keyFor(S.game), JSON.stringify(S)); localStorage.setItem(GAME_KEY, S.game); } catch {} };
+
+const rnd = n => { try { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n; } catch { return Math.floor(Math.random()*n); } };
+const shuffle = arr => { const a = arr.slice(); for (let i=a.length-1;i>0;i--){ const j=rnd(i+1); [a[i],a[j]]=[a[j],a[i]]; } return a; };
+function parseLine(l){
+  l = l.trim();
+  const parts = l.split(/\s*[,|;\t]\s*/);
+  if (parts.length > 1 && parts[0]){
+    const mm = parts[1].match(/^(\d{1,5})\s*(?:mmr)?$/i);
+    if (mm || parts[1] === '-' || parts[1] === '' || parts[1] === '?')
+      return { name: parts[0], mmr: mm ? +mm[1] : null, role: parts.slice(2).join('/').trim() };
+  }
+  const m = l.match(/^(.*\S)\s+(\d{3,5})\s*(?:mmr)?$/i);
+  return m ? { name: m[1].trim(), mmr: +m[2], role: '' } : { name: l, mmr: null, role: '' };
+}
+let RC = { src: null };
+function rosterData(){
+  if (RC.src === S.roster) return RC;
+  const seen = new Set(), list = [], map = {}, lines = [], roles = {};
+  S.roster.split('\n').map(s => s.trim()).filter(Boolean).forEach(line => {
+    const { name, mmr, role } = parseLine(line), k = name.toLowerCase();
+    if (seen.has(k)) return; seen.add(k); list.push(name); lines.push(line);
+    if (mmr != null) map[name] = mmr;
+    if (role) roles[name] = role;
+  });
+  const vals = Object.values(map);
+  RC = { src: S.roster, list, map, lines, roles, known: vals.length, avg: vals.length ? Math.round(vals.reduce((a,b)=>a+b,0)/vals.length) : 0 };
+  return RC;
+}
+const players = () => rosterData().list;
+const mmr = p => { const r = rosterData(); return p in r.map ? r.map[p] : r.avg; };
+const hasMMR = p => p in rosterData().map;
+const roleOf = p => rosterData().roles[p] || (S.roles && S.roles[p]) || '';
+const sortTeams = () => S.teams.forEach(t => t.players.sort((a,b) => (isMulti() ? wheelOf(a) - wheelOf(b) : 0) || mmr(b) - mmr(a)));
+const anyMMR = () => rosterData().known > 0;
+const teamTotal = t => t.players.reduce((a,p) => a + mmr(p), 0);
+const teamAvg = t => t.players.length ? Math.round(teamTotal(t) / t.players.length) : 0;
+const fmt = n => n.toLocaleString('en-US');
+const teamCount = () => S.autoCount ? (S.size === 1 ? Math.max(2, players().length) : Math.max(2, Math.floor(players().length / S.size))) : Math.max(2, Math.min(64, S.count|0 || 2));
+const defName = i => { const w = G().teamWords; return i < w.length ? 'Team ' + w[i] : 'Team ' + (i+1); };
+const assigned = () => new Set(S.teams.flatMap(t => t.players).concat(S.bench));
+const remaining = () => { const a = assigned(); return players().filter(p => !a.has(p)); };
+const slotsTotal = () => S.teams.length * S.size;
+/* ---------- 5-wheel tiers ---------- */
+const NW = () => S.size;
+let TM = { key: null, map: {} };
+// Wheel k for each player: manual choices first, then everyone else by MMR (wheel 1 = highest), one per team per wheel
+function tierMap(){
+  const tc = S.locked ? S.teams.length : teamCount();
+  const key = S.roster + '|' + tc + '|' + S.size + '|' + JSON.stringify(S.wheelOf);
+  if (TM.key === key) return TM.map;
+  const map = {}, count = Array(NW() + 2).fill(0), ps = players();
+  ps.forEach(p => { if (p in S.wheelOf){ const k = Math.min(NW(), Math.max(0, S.wheelOf[p] | 0)); map[p] = k; if (k) count[k]++; } });
+  ps.filter(p => !(p in map)).sort((a,b) => mmr(b) - mmr(a)).forEach(p => {
+    let k = 1; while (k < NW() && count[k] >= tc) k++;
+    map[p] = k; count[k]++;
+  });
+  TM = { key, map }; return map;
+}
+const wheelOf = p => tierMap()[p] ?? 0;
+const wheelMembers = k => players().filter(p => wheelOf(p) === k).sort((a,b) => mmr(b) - mmr(a));
+const wheelRem = k => { const a = assigned(); return wheelMembers(k).filter(p => !a.has(p)); };
+const lacks = (t, k) => !t.players.some(p => wheelOf(p) === k);
+const isMulti = () => S.wheelMode === 'multi';
+const hasSubSlot = () => S.game === 'dota' && S.size === 6;
+const isSub = (p, k) => hasSubSlot() && (isMulti() ? wheelOf(p) === 6 : k === 5);
+const spinKs = i => { const t = S.teams[i]; if (!t || t.players.length >= S.size) return []; const out = []; for (let k = 1; k <= NW(); k++) if (lacks(t, k) && wheelRem(k).length) out.push(k); return out; };
+function pickTeam(c){
+  if (!c.length) return -1;
+  const minL = Math.min(...c.map(i => S.teams[i].players.length)), c2 = c.filter(i => S.teams[i].players.length === minL);
+  if (S.mode !== 'balanced') return c2[0];
+  return c2.reduce((b,i) => teamTotal(S.teams[i]) < teamTotal(S.teams[b]) ? i : b, c2[0]);
+}
+const multiNext = () => pickTeam(S.teams.map((t,i) => i).filter(i => spinKs(i).length));
+const multiTarget = k => pickTeam(S.teams.map((t,i) => i).filter(i => S.teams[i].players.length < S.size && lacks(S.teams[i], k)));
+function openTeams(){
+  const open = S.teams.map((t,i) => i).filter(i => S.teams[i].players.length < S.size);
+  if (!open.length) return { k: 0, c: [] };
+  const k = Math.min(...open.map(i => S.teams[i].players.length));
+  return { k, c: open.filter(i => S.teams[i].players.length === k) };
+}
+function nextTeam(){
+  if (isMulti()) return multiNext();
+  if (!remaining().length) return -1;
+  const { c } = openTeams(); if (!c.length) return -1;
+  if (S.mode !== 'balanced') return c[0];
+  // weakest team that hasn't picked this round goes next
+  return c.reduce((b,i) => teamTotal(S.teams[i]) < teamTotal(S.teams[b]) ? i : b, c[0]);
+}
+const roundNo = () => openTeams().k + 1;
+// In balanced mode the wheel only holds this round's tier: the strongest remaining players, one per team still to pick
+function wheelPool(){
+  if (isMulti() || nextTeam() < 0) return [];
+  const rem = remaining();
+  if (S.mode !== 'balanced' || !anyMMR()) return rem;
+  const left = openTeams().c.length;
+  const sorted = rem.map(mmr).sort((a,b) => b - a);
+  const cut = sorted[Math.min(left, sorted.length) - 1];
+  return rem.filter(p => mmr(p) >= cut);
+}
+function spread(){
+  const avgs = S.teams.filter(t => t.players.length).map(teamAvg);
+  return avgs.length > 1 ? Math.max(...avgs) - Math.min(...avgs) : 0;
+}
+// Swap players at the same slot between teams while it narrows the gap in team averages
+function optimize(){
+  const cost = () => { const a = S.teams.filter(t => t.players.length).map(teamAvg), m = a.reduce((x,y)=>x+y,0)/a.length; return a.reduce((s,v) => s + (v-m)*(v-m), 0); };
+  let best = cost(), improved = true, guard = 0;
+  while (improved && guard++ < 60){
+    improved = false;
+    for (let i=0;i<S.teams.length;i++) for (let j=i+1;j<S.teams.length;j++){
+      const A = S.teams[i].players, B = S.teams[j].players;
+      for (let x=0;x<A.length;x++) for (let y=0;y<B.length;y++){
+        if (isMulti() && wheelOf(A[x]) !== wheelOf(B[y])) continue;
+        [A[x], B[y]] = [B[y], A[x]];
+        const c = cost();
+        if (c < best - 0.5){ best = c; improved = true; } else [A[x], B[y]] = [B[y], A[x]];
+      }
+    }
+  }
+  sortTeams();
+}
+
+function syncTeams(){
+  if (S.locked) return;
+  const n = teamCount();
+  S.teams = Array.from({length:n}, (_,i) => ({ name: S.names[i] || defName(i), players: [] }));
+  S.bench = []; S.picks = 0; S.lastPick = null;
+}
+
+/* ---------- Sound ---------- */
+let ac = null;
+function audio(){ if (S.muted) return null; try { ac = ac || new (window.AudioContext||window.webkitAudioContext)(); if (ac.state==='suspended') ac.resume(); } catch { ac = null; } return ac; }
+function tone(freq, dur, type='square', vol=.04, when=0){
+  const a = audio(); if (!a) return;
+  const t = a.currentTime + when, o = a.createOscillator(), g = a.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t+dur);
+  o.connect(g).connect(a.destination); o.start(t); o.stop(t+dur+.02);
+}
+const tick = () => tone(1400, .025, 'square', .03);
+const winSound = () => { tone(523,.12,'triangle',.08); tone(784,.18,'triangle',.08,.1); tone(1046,.28,'triangle',.07,.22); };
+function renderMute(){
+  $('#muteBtn').innerHTML = S.muted
+    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5 6 9H2v6h4l5 4zM23 9l-6 6M17 9l6 6"/></svg>'
+    : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>';
+  $('#muteBtn').title = S.muted ? 'Sound off' : 'Sound on';
+}
+
+/* ---------- Wheel ---------- */
+const cv = $('#wheel'), ctx = cv.getContext('2d');
+let rot = 0, spinning = false, autoRun = false, wheelNames = [];
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function sizeCanvas(){
+  const r = cv.getBoundingClientRect(), d = Math.min(devicePixelRatio||1, 2);
+  const px = Math.max(200, Math.round(r.width * d));
+  if (cv.width !== px){ cv.width = cv.height = px; }
+  drawWheel();
+  MW.forEach(w => { const rr = w.cv.getBoundingClientRect(); const q = Math.max(160, Math.round(rr.width * d)); if (w.cv.width !== q){ w.cv.width = w.cv.height = q; } drawMW(w); });
+}
+function drawWheel(){ drawOn({ cv, ctx, rot, names: wheelNames }); }
+function drawOn(w, emptyTitle, emptySub){
+  const { cv, ctx, rot, names } = w;
+  const W = cv.width, c = W/2, R = c - W*0.02;
+  ctx.clearRect(0,0,W,W);
+  const n = names.length;
+  // rim
+  ctx.save(); ctx.translate(c,c);
+  ctx.beginPath(); ctx.arc(0,0,R+W*0.012,0,Math.PI*2); ctx.fillStyle = '#272f4a'; ctx.fill();
+  if (!n){
+    ctx.beginPath(); ctx.arc(0,0,R,0,Math.PI*2);
+    const g = ctx.createRadialGradient(0,0,R*.2,0,0,R); g.addColorStop(0,'#1a2035'); g.addColorStop(1,'#0f1220');
+    ctx.fillStyle = g; ctx.fill();
+    ctx.fillStyle = '#e3b24f'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    const small = W < 700;
+    ctx.font = `800 ${W*(small ? 0.075 : 0.05)}px Oxanium, sans-serif`;
+    ctx.fillText(emptyTitle || (players().length ? 'DRAFT COMPLETE' : 'ADD PLAYERS'), 0, -R*0.42);
+    ctx.fillStyle = '#8d93ad'; ctx.font = `500 ${W*(small ? 0.042 : 0.026)}px Barlow, sans-serif`;
+    ctx.fillText(emptySub || (players().length ? 'Open the bracket to play it out' : 'Type names in the player pool'), 0, -R*0.28);
+  } else {
+    const seg = Math.PI*2/n;
+    const fs = Math.max(W*0.018, Math.min(W*0.042, W*0.6/n + W*0.012));
+    for (let i=0;i<n;i++){
+      const a0 = rot + i*seg, a1 = a0 + seg;
+      let col = WHEEL_COLORS[i % WHEEL_COLORS.length];
+      if (n % WHEEL_COLORS.length === 1 && i === n-1) col = WHEEL_COLORS[2];
+      ctx.beginPath(); ctx.moveTo(0,0); ctx.arc(0,0,R,a0,a1); ctx.closePath();
+      ctx.fillStyle = col[0]; ctx.fill();
+      ctx.strokeStyle = 'rgba(10,12,21,.35)'; ctx.lineWidth = Math.max(1, W*0.002); ctx.stroke();
+      ctx.save(); ctx.rotate(a0 + seg/2);
+      ctx.fillStyle = col[1]; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+      ctx.font = `700 ${fs}px Oxanium, sans-serif`;
+      let t = names[i]; const maxW = R*0.68;
+      while (ctx.measureText(t).width > maxW && t.length > 2) t = t.slice(0,-1);
+      if (t !== names[i]) t = t.slice(0,-1) + '…';
+      ctx.fillText(t, R - W*0.035, 0);
+      ctx.restore();
+    }
+    // inner shade
+    const g = ctx.createRadialGradient(0,0,R*.15,0,0,R); g.addColorStop(0,'rgba(0,0,0,.25)'); g.addColorStop(.35,'rgba(0,0,0,0)'); g.addColorStop(.92,'rgba(0,0,0,0)'); g.addColorStop(1,'rgba(0,0,0,.35)');
+    ctx.beginPath(); ctx.arc(0,0,R,0,Math.PI*2); ctx.fillStyle = g; ctx.fill();
+  }
+  // rim pegs
+  const pegs = Math.max(12, Math.min(n || 24, 48));
+  for (let i=0;i<pegs;i++){ const a = rot + i*Math.PI*2/pegs; ctx.beginPath(); ctx.arc(Math.cos(a)*(R+W*0.001), Math.sin(a)*(R+W*0.001), W*0.0055, 0, Math.PI*2); ctx.fillStyle = '#e3b24f'; ctx.fill(); }
+  // hub
+  ctx.beginPath(); ctx.arc(0,0,R*0.17,0,Math.PI*2); ctx.fillStyle = '#0a0c15'; ctx.fill();
+  ctx.lineWidth = W*0.008; ctx.strokeStyle = '#e3b24f'; ctx.stroke();
+  const s = R*0.0042;
+  ctx.save(); ctx.scale(s,s); ctx.translate(-24,-24);
+  ctx.fillStyle = '#e5483b'; ctx.fill(new Path2D('M27 9 14 27h9l-3 12 14-19h-9z'));
+  ctx.restore();
+  ctx.restore();
+}
+const easeOut = t => 1 - Math.pow(1-t, 4);
+const norm = a => ((a % (Math.PI*2)) + Math.PI*2) % (Math.PI*2);
+const pointerIndex = () => { const n = wheelNames.length; if (!n) return -1; const seg = Math.PI*2/n; return Math.floor(norm(-Math.PI/2 - rot)/seg) % n; };
+
+function spin(fast){
+  if (spinning) return;
+  const t = nextTeam();
+  if (t < 0){ if (!players().length) toast('Add players to the pool first'); else toast('Every slot is filled'); stopAuto(); return; }
+  audio();
+  if (!S.locked){ S.locked = true; renderSettings(); }
+  wheelNames = wheelPool(); const n = wheelNames.length;
+  const win = rnd(n), seg = Math.PI*2/n;
+  const jitter = (0.15 + Math.random()*0.7) * seg;
+  const want = norm(-Math.PI/2 - (win*seg + jitter));
+  const turns = fast ? 2 + rnd(2) : 5 + rnd(3);
+  const start = rot, delta = turns*Math.PI*2 + norm(want - norm(rot));
+  const dur = reduce ? 500 : fast ? 1300 : 4600 + rnd(900);
+  let t0 = null, last = pointerIndex();
+  spinning = true; $('#reveal').hidden = true; renderControls();
+  const step = ts => {
+    if (t0 === null) t0 = ts;
+    const p = Math.min(1, (ts - t0)/dur);
+    rot = start + delta*easeOut(p); drawWheel();
+    const pi = pointerIndex();
+    if (pi !== last){ last = pi; tick(); const ptr = $('#pointer'); ptr.classList.remove('bump'); void ptr.offsetWidth; ptr.classList.add('bump'); }
+    if (p < 1) requestAnimationFrame(step); else done(wheelNames[win], fast);
+  };
+  requestAnimationFrame(step);
+}
+function done(name, fast){
+  const t = nextTeam();
+  S.teams[t].players.push(name); S.picks++; S.lastPick = name; sortTeams();
+  if (nextTeam() < 0){ S.bench = remaining(); }
+  S.seeds = null; S.results = {};
+  save(); winSound();
+  const team = S.teams[t];
+  $('#reveal').innerHTML = `<div class="reveal-card"><div class="eyebrow">Pick ${S.picks}${roleOf(name) ? ' · Role ' + esc(roleOf(name)) : ''}</div><div class="who">${esc(name)}</div>${anyMMR() ? `<div class="eyebrow" style="color:${medal(mmr(name))[2]};margin-bottom:6px">${hasMMR(name)?'':'~'}${fmt(mmr(name))} ${SK()} · ${medal(mmr(name))[1]}</div>` : ''}<div class="where">joins <b>${esc(team.name)}</b></div></div>`;
+  $('#reveal').hidden = false;
+  wheelNames = wheelPool(); spinning = false;
+  renderAll(t);
+  const hold = fast ? 650 : 1900;
+  setTimeout(() => { if (!spinning) { $('#reveal').hidden = true; drawWheel(); } if (autoRun) spin(true); }, hold);
+  if (nextTeam() < 0){ stopAuto(); setTimeout(() => toast('Draft complete. Build the bracket when ready.'), hold); }
+}
+function stopAuto(){ autoRun = false; renderControls(); }
+let MW = [], editWheels = false, lastTick = 0;
+const drawMW = w => drawOn(w, wheelMembers(w.k).length ? 'DONE' : 'EMPTY', wheelMembers(w.k).length ? 'All drafted' : 'Edit wheels to add');
+function animateWheel(w, win, fast, stagger){
+  return new Promise(res => {
+    const n = w.names.length, seg = Math.PI*2/n;
+    const want = norm(-Math.PI/2 - (win*seg + (0.15 + Math.random()*0.7) * seg));
+    const turns = fast ? 2 + rnd(2) : 4 + rnd(3);
+    const start = w.rot, delta = turns*Math.PI*2 + norm(want - norm(w.rot));
+    const dur = reduce ? 400 : (fast ? 1100 : 3400 + rnd(500)) + stagger * (fast ? 120 : 420);
+    let t0 = null, last = -1;
+    const step = ts => {
+      if (t0 === null) t0 = ts;
+      const p = Math.min(1, (ts - t0)/dur);
+      w.rot = start + delta*easeOut(p); drawOn(w);
+      const pi = Math.floor(norm(-Math.PI/2 - w.rot)/seg) % n;
+      if (pi !== last){ last = pi; const now = performance.now(); if (now - lastTick > 35){ lastTick = now; tick(); } }
+      if (p < 1) requestAnimationFrame(step); else res(w.names[win]);
+    };
+    requestAnimationFrame(step);
+  });
+}
+function spinMulti(T, ks, fast){
+  audio();
+  if (!S.locked){ S.locked = true; renderSettings(); }
+  spinning = true; renderControls();
+  MW.forEach(w => { w.el.classList.toggle('active', ks.includes(w.k)); $(`#wres-${w.k}`).innerHTML = ks.includes(w.k) ? 'Spinning…' : $(`#wres-${w.k}`).innerHTML; });
+  const jobs = ks.map((k, j) => { const w = MW[k-1]; w.names = wheelRem(k); return animateWheel(w, rnd(w.names.length), fast, j).then(name => ({ k, name })); });
+  Promise.all(jobs).then(res => {
+    const team = S.teams[T];
+    res.forEach(r => { team.players.push(r.name); $(`#wres-${r.k}`).innerHTML = `<b>${esc(r.name)}</b>joins ${esc(team.name)}`; });
+    S.picks = S.teams.reduce((a,t) => a + t.players.length, 0);
+    S.lastPick = null; S.lastPicks = res.map(r => r.name); sortTeams();
+    if (nextTeam() < 0) S.bench = remaining();
+    S.seeds = null; S.results = {};
+    spinning = false; save(); winSound();
+    MW.forEach(w => w.el.classList.remove('active'));
+    renderAll(T);
+    toast(`${team.name}: ${res.map(r => r.name).join(', ')}`);
+    const hold = fast ? 500 : 1200;
+    if (nextTeam() < 0){ stopAuto(); setTimeout(() => toast('Draft complete. Build the bracket when ready.'), hold + 1200); }
+    else if (autoRun) setTimeout(() => { if (autoRun) spinAll(true); }, hold);
+  });
+}
+function spinAll(fast){
+  if (spinning) return;
+  const T = nextTeam();
+  if (T < 0){ toast(players().length ? 'Every team is full or the wheels are empty' : 'Add players to the pool first'); stopAuto(); return; }
+  spinMulti(T, spinKs(T), fast);
+}
+function spinOne(k){
+  if (spinning || autoRun) return;
+  const T = multiTarget(k), rem = wheelRem(k);
+  if (!rem.length){ toast(`Wheel ${k} has no players left`); return; }
+  if (T < 0){ toast(`Every team already has a Wheel ${k} player`); return; }
+  spinMulti(T, [k], false);
+}
+const doSpin = fast => isMulti() ? spinAll(fast) : spin(fast);
+function buildWheels(){
+  const N = NW();
+  const sig = S.game + ':' + N;
+  if (MW.length === N && MW.every(w => document.body.contains(w.el)) && $('#wheels').dataset.sig === sig) return;
+  $('#wheels').dataset.sig = sig;
+  $('#wheels').innerHTML = Array.from({length:N}, (_,i) => `<div class="wcard" id="wc-${i+1}">
+      <div class="wc-h"><b>Wheel ${i+1}${hasSubSlot() && i === 5 ? ' · Sub' : ''}</b><span class="chip" id="wchip-${i+1}"></span></div>
+      <div class="wc-sub" id="wsub-${i+1}"></div>
+      <div class="wbox"><svg class="pointer" viewBox="0 0 44 54" aria-hidden="true"><path d="M22 52 4 14a19 19 0 1 1 36 0z" fill="#e3b24f" stroke="#0a0c15" stroke-width="2.5"/><circle cx="22" cy="17" r="6" fill="#0a0c15"/></svg>
+        <canvas id="wcv-${i+1}" data-k="${i+1}" role="img" aria-label="Wheel ${i+1}. Click to spin this wheel."></canvas></div>
+      <div class="wres" id="wres-${i+1}"></div>
+      <form class="wadd" id="wadd-${i+1}" data-k="${i+1}" autocomplete="off" hidden>
+        <input id="waddin-${i+1}" list="allPlayers" placeholder="Add player from list" aria-label="Add a player to wheel ${i+1}">
+        <button class="btn sm primary" type="submit">Add</button>
+      </form>
+      <p class="wwarn" id="wwarn-${i+1}" hidden></p>
+      <ul class="wlist" id="wlist-${i+1}" hidden></ul>
+      <details class="wbulk" id="wbulk-${i+1}" hidden>
+        <summary>Edit as text</summary>
+        <textarea id="wta-${i+1}" data-k="${i+1}" spellcheck="false" placeholder="One player per line&#10;Name, ${SK()}, role"></textarea>
+        <p class="wt-hint">Only players from the player list can go on a wheel. Delete a line to take a player off.</p>
+      </details>
+    </div>`).join('');
+  MW = Array.from({length:N}, (_,i) => { const c = document.getElementById(`wcv-${i+1}`); return { k: i+1, cv: c, ctx: c.getContext('2d'), rot: rnd(360) * Math.PI/180, names: [], el: document.getElementById(`wc-${i+1}`) }; });
+  requestAnimationFrame(sizeCanvas);
+}
+function renderWheels(){
+  const multi = isMulti();
+  $('#mstage').hidden = !multi; $('#singleStage').hidden = multi;
+  $('#draftGrid').classList.toggle('multi', multi);
+  if (!multi) return;
+  buildWheels();
+  const T = nextTeam(), want = T >= 0 ? spinKs(T) : [];
+  MW.forEach(w => {
+    const all = wheelMembers(w.k), rem = wheelRem(w.k);
+    if (!spinning) w.names = rem;
+    $(`#wchip-${w.k}`).textContent = `${rem.length} left`;
+    const vals = all.filter(hasMMR).map(mmr);
+    $(`#wsub-${w.k}`).textContent = all.length ? `${all.length} players${vals.length ? ` · ${fmt(Math.min(...vals))}–${fmt(Math.max(...vals))} ${SK()}` : ''}` : 'No players';
+    w.el.classList.toggle('dim', !spinning && T >= 0 && !want.includes(w.k));
+    const ta = $(`#wta-${w.k}`);
+    $(`#wbulk-${w.k}`).hidden = !editWheels; $(`#wadd-${w.k}`).hidden = !editWheels;
+    const wl = $(`#wlist-${w.k}`); wl.hidden = !editWheels;
+    if (editWheels){
+      const drafted = new Set(S.teams.flatMap(t => t.players));
+      wl.innerHTML = all.length ? all.map(p => `<li><span class="wn" title="${esc(p)}">${esc(p)}</span>${anyMMR() ? `<span class="wm">${hasMMR(p) ? fmt(mmr(p)) : '–'}</span>` : ''}${drafted.has(p) ? '<span class="wd" title="Already on a team">on team</span>' : ''}<button type="button" class="wdel" data-wdel="${esc(p)}" data-k="${w.k}" aria-label="Remove ${esc(p)} from wheel ${w.k}" title="Remove from this wheel">×</button></li>`).join('') : '<li class="wempty">No players on this wheel. Add one above.</li>';
+    }
+    const ww = $(`#wwarn-${w.k}`); ww.hidden = !(editWheels && wWarn[w.k]); ww.textContent = wWarn[w.k] || '';
+    if (editWheels && document.activeElement !== ta) ta.value = all.map(p => lineFor(p, hasMMR(p) ? mmr(p) : '', roleOf(p))).join('\n');
+    if (!spinning) drawMW(w);
+  });
+  const un = players().filter(p => wheelOf(p) === 0);
+  $('#unwheeled').hidden = !un.length;
+  $('#unwheeled').innerHTML = un.length ? `<span class="eyebrow">Not on any wheel</span>${un.map(p => `<button type="button" data-unw="${esc(p)}" title="Put back on a wheel by ${SK()}">${esc(p)} +</button>`).join('')}` : '';
+  $('#editWheelsBtn').setAttribute('aria-pressed', editWheels);
+  $('#editWheelsBtn').textContent = editWheels ? 'Done editing' : 'Edit wheels';
+  if (T >= 0){
+    $('#mDot').textContent = T+1; $('#mDot').style.background = TEAM_COLORS[T%TEAM_COLORS.length];
+    $('#mLabel').textContent = `Next team · ${want.length} wheel${want.length===1?'':'s'} to spin`;
+    $('#mTeam').textContent = S.teams[T].name;
+  } else {
+    $('#mDot').textContent = '✓'; $('#mDot').style.background = 'var(--radiant)';
+    $('#mLabel').textContent = players().length ? 'Draft complete' : 'Waiting';
+    $('#mTeam').textContent = players().length ? `${S.teams.length} teams ready` : 'Add players to begin';
+  }
+}
+const wWarn = {};
+// once wheels are edited by hand, pin everyone where they are so other players don't shift
+const freezeWheels = () => { const m = tierMap(); players().forEach(p => { if (!(p in S.wheelOf)) S.wheelOf[p] = m[p] ?? 0; }); };
+function findPlayer(raw){ const q = raw.trim().replace(/\s+/g, ' ').toLowerCase(); return q ? players().find(p => p.toLowerCase() === q) : null; }
+function addToWheel(k, raw){
+  const name = findPlayer(raw);
+  if (!raw.trim()) return;
+  if (!name){ wWarn[k] = `"${raw.trim()}" is not on the player list. Add them in the Player Pool first.`; renderWheels(); return; }
+  const from = wheelOf(name);
+  wWarn[k] = '';
+  if (from === k){ toast(`${name} is already on Wheel ${k}`); return; }
+  freezeWheels(); S.wheelOf[name] = k; save(); renderAll();
+  toast(from ? `${name} moved from Wheel ${from} to Wheel ${k}` : `${name} added to Wheel ${k}`);
+}
+function applyWheelText(k, text){
+  const r = rosterData(), lines = r.lines.slice(), listed = [], bad = [];
+  text.split('\n').map(l => l.trim()).filter(Boolean).forEach(l => {
+    const { name, mmr: m, role } = parseLine(l); if (!name) return;
+    const clean = name.replace(/\s+/g, ' ').slice(0, 32);
+    const ex = r.list.find(p => p.toLowerCase() === clean.toLowerCase());
+    if (ex){
+      listed.push(ex);
+      const i = r.list.indexOf(ex);
+      lines[i] = lineFor(ex, m ?? (ex in r.map ? r.map[ex] : ''), role || roleOf(ex));
+    } else bad.push(clean);
+  });
+  wWarn[k] = bad.length ? `Not on the player list, so not added: ${bad.join(', ')}. Add them in the Player Pool first.` : '';
+  freezeWheels();
+  wheelMembers(k).forEach(p => { if (!listed.includes(p)) S.wheelOf[p] = 0; });
+  listed.forEach(p => { S.wheelOf[p] = k; });
+  setLines(lines);
+}
+function instant(){
+  if (spinning) return;
+  if (nextTeam() < 0){ toast(players().length ? 'Every slot is filled' : 'Add players to the pool first'); return; }
+  S.locked = true;
+  const bal = S.mode === 'balanced' && anyMMR();
+  if (isMulti()){
+    let T, guard = 0;
+    while ((T = nextTeam()) >= 0 && guard++ < 500){
+      spinKs(T).forEach(k => { const rem = wheelRem(k); S.teams[T].players.push(rem[rnd(rem.length)]); });
+    }
+    S.picks = S.teams.reduce((a,t) => a + t.players.length, 0);
+  }
+  while (!isMulti() && nextTeam() >= 0){
+    const pool = wheelPool(); if (!pool.length) break;
+    S.teams[nextTeam()].players.push(pool[rnd(pool.length)]); S.picks++;
+  }
+  if (bal) optimize(); sortTeams();
+  S.bench = remaining(); S.lastPick = null; S.lastPicks = []; S.seeds = null; S.results = {};
+  save(); winSound(); wheelNames = wheelPool(); $('#reveal').hidden = true; drawWheel(); MW.forEach(w => { const e = $(`#wres-${w.k}`); if (e) e.innerHTML = ''; }); renderAll();
+  toast(bal ? `Balanced teams ready · spread ${fmt(spread())} ${SK()}` : 'Teams randomized');
+}
+function resetDraft(){
+  if (spinning) return;
+  autoRun = false; S.locked = false; syncTeams(); S.seeds = null; S.results = {}; S.lastPicks = [];
+  MW.forEach(w => { const e = $(`#wres-${w.k}`); if (e) e.innerHTML = ''; });
+  save(); wheelNames = wheelPool(); $('#reveal').hidden = true; drawWheel(); renderAll();
+}
+
+/* ---------- Draft rendering ---------- */
+function renderGameChrome(){
+  document.documentElement.dataset.game = S.game;
+  document.querySelectorAll('#gameSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.game === S.game));
+  $('#brandSub').textContent = G().sub;
+  document.querySelectorAll('.sk').forEach(e => e.textContent = SK());
+  $('#newMMR').placeholder = SK(); $('#newMMR').setAttribute('aria-label', SK());
+  $('#discordBox').placeholder = G().discordHint.replace(/&#10;/g, '\n');
+  $('#roster').placeholder = G().pasteHint.replace(/&#10;/g, '\n');
+  $('#newRole').placeholder = S.game === 'pubg' ? 'Role e.g. IGL' : 'Role e.g. 1/2';
+  const seg = $('#sizeSeg');
+  if (seg.dataset.g !== S.game){ seg.innerHTML = G().sizes.map(n => `<button type="button" data-size="${n}">${G().sizeBtn(n)}</button>`).join(''); seg.dataset.g = S.game; }
+}
+function renderSettings(){
+  renderGameChrome();
+  const ro = S.locked;
+  $('#roster').readOnly = ro;
+  $('#lockHint').hidden = !ro;
+  ['#shuffleRoster','#sortRoster','#clearRoster','#teamCount','#autoCount'].forEach(s => $(s).disabled = ro);
+  document.querySelectorAll('#sizeSeg button').forEach(b => { b.setAttribute('aria-pressed', +b.dataset.size === S.size); b.disabled = ro; });
+  $('#sizeLabel').textContent = G().sizeLabel(S.size);
+  $('#sizeHint').hidden = !(S.game === 'dota' && S.size === 6);
+  $('#sizeHint').textContent = 'Each team gets a 6th player as a sub. In 6-wheel mode, Wheel 6 is the sub wheel.';
+  $('#autoCount').checked = S.autoCount;
+  $('#teamCount').value = S.locked ? S.teams.length : teamCount();
+  $('#sampleNote').hidden = !S.sample;
+  $('#pasteNote').hidden = !S.importNote; $('#pasteNote').textContent = S.importNote || '';
+  document.querySelectorAll('#modeSeg button').forEach(b => { b.setAttribute('aria-pressed', b.dataset.mode === S.mode); b.disabled = ro; });
+  document.querySelectorAll('#wheelSeg button').forEach(b => { b.setAttribute('aria-pressed', b.dataset.wm === S.wheelMode); b.disabled = ro; });
+  $('#wmMulti').textContent = `${S.size} wheel${S.size === 1 ? '' : 's'}`;
+  document.querySelectorAll('#entrySeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.entry === S.entry));
+  $('#entryForm').hidden = S.entry !== 'form'; $('#entryPaste').hidden = S.entry !== 'paste'; $('#entryDiscord').hidden = S.entry !== 'discord';
+  if (S.entry === 'discord') renderDiscord();
+  ['#newName','#newMMR','#newRole'].forEach(s => $(s).disabled = ro); $('#addForm button').disabled = ro;
+  renderPlist();
+  const r = rosterData();
+  $('#mmrHint').textContent = !r.list.length ? 'Add ' + SK() + ' after the name, e.g. "AshWalker, 5200".'
+    : r.known === r.list.length ? `All ${r.list.length} players rated · pool average ${fmt(r.avg)} ${SK()}`
+    : r.known ? `${r.known} of ${r.list.length} players rated. Unrated players count as the average, ${fmt(r.avg)}.`
+    : 'No ' + SK() + ' found. Add it after each name, e.g. "AshWalker, 5200".';
+  $('#modeHint').textContent = isMulti()
+    ? `Players are split across ${S.size} wheels by ${SK()} (wheel 1 is the highest). Each spin gives a team one player from every wheel.` + (S.mode === 'balanced' ? ' Fine-tune only swaps players from the same wheel.' : '')
+    : S.mode === 'balanced'
+    ? 'Each round the wheel holds only the next tier of players by ' + SK() + ', and the weakest team picks first. Extra players beyond the open slots (lowest rated) become subs.'
+    : 'Anyone can land on any team. ' + SK() + ' is shown but not used.';
+}
+function renderPlist(){
+  const r = rosterData(), ro = S.locked;
+  const val = p => p in r.map ? r.map[p] : -1;
+  const list = r.list.slice().sort((a,b) => val(b) - val(a));
+  $('#plist').innerHTML = list.length ? list.map(p => {
+    const i = r.list.indexOf(p), has = p in r.map, m = medal(has ? r.map[p] : 0);
+    return `<li><span class="pn" title="${esc(p)}">${esc(p)}<small style="color:${has ? m[2] : 'var(--dim)'}">${has ? m[1] : 'unrated'}</small></span>
+      <input id="pm-${i}" type="number" min="0" max="15000" inputmode="numeric" value="${has ? r.map[p] : ''}" placeholder="${SK()}" data-p="${esc(p)}" data-f="m" aria-label="${SK()} for ${esc(p)}">
+      <input id="pr-${i}" class="ri" maxlength="16" value="${esc(roleOf(p))}" placeholder="Role" data-p="${esc(p)}" data-f="r" aria-label="Role for ${esc(p)}">
+      <button class="rm" type="button" data-rm="${esc(p)}" aria-label="Remove ${esc(p)}" title="${ro ? 'Reset the draft to remove players' : 'Remove'}" ${ro?'disabled':''}>×</button></li>`;
+  }).join('') : '<li class="empty-li">No players yet. Add a name and ' + SK() + ' above.</li>';
+}
+function updatePlayer(name, patch){
+  const r = rosterData(), i = r.list.indexOf(name), lines = r.lines.slice();
+  const m = 'mmr' in patch ? patch.mmr : (name in r.map ? r.map[name] : '');
+  const ro = 'role' in patch ? patch.role : roleOf(name);
+  if (S.roles) delete S.roles[name];
+  if (i >= 0) lines[i] = lineFor(name, m, ro); else lines.push(lineFor(name, m, ro));
+  setLines(lines);
+}
+// re-render after the browser has moved focus, then put focus back where the user was
+const afterFocus = fn => setTimeout(() => { const id = document.activeElement && document.activeElement.id; fn(); const n = id && document.getElementById(id); if (n) n.focus(); }, 0);
+/* ---------- Discord sign-up import ---------- */
+function parseMMRText(v){
+  const s = String(v).toLowerCase();
+  let m = s.match(/(\d+(?:[.,]\d+)?)\s*k\b/);
+  if (m) return Math.round(parseFloat(m[1].replace(',', '.')) * 1000);
+  m = s.replace(/(\d),(\d{3})/g, '$1$2').match(/\d{2,5}/);
+  const n = m ? +m[0] : null;
+  return n != null && n <= 15000 ? n : null;
+}
+const FIELD_RE = /^\s*(discord|dota\s*ign|pubg\s*ign|pubg\s*name|pubg\s*id|in[\s-]*game\s*name|ign|uid|player\s*id|peak\s*mmr|peak|current\s*mmr|current|mmr|rank\s*points|rp|points|tier|rank|k\s*\/\s*d|kd|secondary\s*role|secondary|role|pref)\b\s*[:：\-]?\s*(.*)$/i;
+function tierScore(v){
+  const t = v.toLowerCase(), g = G();
+  const names = g.tiers.map(x => [x[1].toLowerCase(), x[0]]).concat(Object.entries(g.tierAlias)).sort((a,b) => b[0].length - a[0].length);
+  const hit = names.find(([nm]) => t.includes(nm));
+  return hit ? hit[1] + 250 : null;
+}
+const isDivider = l => /-{5,}/.test(l);
+function parseDiscord(text, latestOnly){
+  const lines = text.split(/\r?\n/);
+  let lastDiv = -1; lines.forEach((l,i) => { if (isDivider(l)) lastDiv = i; });
+  const start = latestOnly && lastDiv >= 0 ? lastDiv + 1 : 0;
+  const blocks = []; let cur = null;
+  for (let i = start; i < lines.length; i++){
+    const m = lines[i].match(FIELD_RE); if (!m) continue;
+    const k = m[1].toLowerCase().replace(/[\s-]+/g, ' ').replace(/\s*\/\s*/g, '/'), v = m[2].trim();
+    if (k === 'discord'){ cur = { discord: v, ign: '', mmr: null, role: '', sec: '' }; blocks.push(cur); continue; }
+    if (!cur) continue;
+    if (['dota ign','pubg ign','pubg name','in game name','ign'].includes(k)) cur.ign = v;
+    else if (['pubg id','uid','player id'].includes(k)) cur.uid = v;
+    else if (['peak mmr','peak','mmr','rank points','rp','points'].includes(k)){ const n = parseMMRText(v); if (n != null) cur.mmr = n; }
+    else if (k === 'tier' || k === 'rank'){ const n = /\d{3,}/.test(v) ? parseMMRText(v) : tierScore(v); if (n != null) cur.tierScore = n; }
+    else if (k === 'kd' || k === 'k/d'){ const f = parseFloat(v.replace(',', '.')); if (!isNaN(f) && f > 0 && f < 30) cur.kd = f; }
+    else if (k.startsWith('current')){ const n = parseMMRText(v); if (n != null && cur.mmr == null) cur.mmr = n; }
+    else if (k === 'role') cur.role = v;
+    else if (k.startsWith('secondary')) cur.sec = v;
+    else if (k === 'pref'){ const w = v.match(/wheel\s*(\d)/i); if (w) cur.wheel = +w[1]; }
+  }
+  blocks.forEach(b => { if (b.mmr == null) b.mmr = b.tierScore ?? (b.kd ? Math.round(b.kd * 1000) : null); });
+  // one entry per Discord name; a later sign-up replaces an earlier one
+  const map = new Map(), dupes = new Set();
+  blocks.forEach(b => {
+    const key = (b.discord || b.ign).toLowerCase().trim(); if (!key) return;
+    if (map.has(key)){ dupes.add(key); map.delete(key); }
+    map.set(key, b);
+  });
+  const used = new Set();
+  const players = [...map.entries()].map(([key, b]) => {
+    const clean = s => s.replace(/[,|;\t]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 32);
+    const d = clean(b.discord), g = clean(b.ign);
+    let name = S.importName === 'ign' ? (g || d) : (d || g);
+    if (used.has(name.toLowerCase())) name = `${name} (${d || g})`;
+    used.add(name.toLowerCase());
+    const shortRole = s => s.replace(/\s*[,|;]\s*/g, '/').replace(/\s+/g, ' ').trim().slice(0, 14);
+    const role = [b.role && shortRole(b.role), b.sec && '2nd ' + shortRole(b.sec)].filter(Boolean).join(' · ');
+    return { name, mmr: b.mmr, role, wheel: b.wheel || null, dupe: dupes.has(key), discord: d, ign: g };
+  });
+  return { players, total: blocks.length, hasDivider: lastDiv >= 0, allCount: latestOnly && lastDiv >= 0 ? parseDiscord(text, false).players.length : players.length };
+}
+function renderDiscord(){
+  $('#discordBox').value !== S.discordText && document.activeElement !== $('#discordBox') && ($('#discordBox').value = S.discordText);
+  document.querySelectorAll('#nameSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.name === S.importName));
+  $('#latestOnly').checked = S.latestOnly;
+  const txt = S.discordText.trim();
+  if (!txt){ $('#dStatus').textContent = (S.game === 'pubg' ? 'Each sign-up needs a "DISCORD:" line. TIER (Bronze to Conqueror), RP or KD is turned into a Rating you can edit.' : 'Each sign-up needs a "DISCORD:" line. MMR like 6K, 7k or 6,300 is read correctly.'); $('#dPrev').hidden = true; $('#latestWrap').hidden = true; $('#dLoad').disabled = $('#dAdd').disabled = true; return; }
+  const r = parseDiscord(S.discordText, S.latestOnly), ps = r.players;
+  $('#latestWrap').hidden = !r.hasDivider;
+  if (r.hasDivider) $('#latestLabel').textContent = `Only sign-ups after the last ----- line (${S.latestOnly ? ps.length : parseDiscord(S.discordText, true).players.length} of ${S.latestOnly ? r.allCount : ps.length})`;
+  const noMMR = ps.filter(p => p.mmr == null).length, dup = ps.filter(p => p.dupe).length;
+  $('#dStatus').textContent = ps.length
+    ? `Found ${ps.length} player${ps.length===1?'':'s'}` + (dup ? ` · ${dup} signed up twice (latest kept)` : '') + (noMMR ? ` · ${noMMR} without ${SK()}` : '')
+    : 'No sign-ups found. Each one needs a line starting with "DISCORD:".';
+  $('#dPrev').hidden = !ps.length;
+  $('#dPrev').innerHTML = `<table><thead><tr><th>Player</th><th style="text-align:right">${SK()}</th><th>Role</th></tr></thead><tbody>${ps.slice().sort((a,b) => (b.mmr ?? -1) - (a.mmr ?? -1)).map(p => `<tr class="${p.dupe?'dupe':''}"><td title="Discord: ${esc(p.discord)} · IGN: ${esc(p.ign)}">${esc(p.name)}</td><td class="n${p.mmr==null?' none':''}">${p.mmr==null?'none':fmt(p.mmr)}</td><td class="r" title="${esc(p.role)}">${esc(p.role || '–')}</td></tr>`).join('')}</tbody></table>`;
+  $('#dLoad').disabled = $('#dAdd').disabled = !ps.length || S.locked;
+  $('#dLoad').textContent = `Load ${ps.length} into wheel`;
+}
+function importDiscord(replace){
+  if (S.locked){ toast('Reset the draft before loading new players'); return; }
+  const ps = parseDiscord(S.discordText, S.latestOnly).players; if (!ps.length) return;
+  let lines;
+  if (replace || S.sample){ lines = ps.map(p => lineFor(p.name, p.mmr ?? '', p.role)); S.roles = {}; S.wheelOf = {}; }
+  else {
+    const r = rosterData(); lines = r.lines.slice();
+    ps.forEach(p => { const i = r.list.findIndex(x => x.toLowerCase() === p.name.toLowerCase()); if (i >= 0) lines[i] = lineFor(r.list[i], p.mmr ?? '', p.role || roleOf(r.list[i])); else lines.push(lineFor(p.name, p.mmr ?? '', p.role)); });
+  }
+  ps.forEach(p => { if (p.wheel) S.wheelOf[p.name] = p.wheel; });
+  setLines(lines);
+  toast(`${ps.length} players loaded into the wheel`);
+}
+function setLines(lines){
+  S.roster = lines.join('\n'); S.sample = false; $('#roster').value = S.roster;
+  syncTeams(); if (S.locked) sortTeams(); wheelNames = wheelPool(); drawWheel(); renderAll(); save();
+}
+function lineFor(name, v, role){
+  const has = !(v === '' || v == null || isNaN(v));
+  const mv = has ? Math.max(0, Math.min(15000, Math.round(v))) : null;
+  const r = String(role || '').replace(/\s*[,|;\t]\s*/g, '/').replace(/\s+/g, ' ').trim();
+  return r ? `${name}, ${mv ?? '-'}, ${r}` : mv != null ? `${name}, ${mv}` : name;
+}
+const mmrTag = p => { if (!anyMMR()) return ''; const v = mmr(p), m = medal(v); return `<span class="mm${hasMMR(p)?'':' est'}" title="${hasMMR(p)?'':'No ' + SK() + ' given, using pool average'}">${hasMMR(p)?'':'~'}${fmt(v)}<i style="color:${m[2]}">${m[1]}</i></span>`; };
+function renderBalance(){
+  const show = anyMMR() && S.picks > 0, el = $('#balance');
+  el.hidden = !show; if (!show) return;
+  const ts = S.teams.map((t,i) => ({ t, i, a: teamAvg(t) })).filter(x => x.t.players.length);
+  const max = Math.max(...ts.map(x => x.a), 1), sp = spread();
+  $('#balBars').innerHTML = ts.map(x => `<div class="bal-row"><span class="sw" style="background:${TEAM_COLORS[x.i%TEAM_COLORS.length]}"></span><span class="bn">${esc(x.t.name)}</span><span class="track"><span class="fill" style="display:block;width:${(x.a/max*100).toFixed(1)}%;background:${TEAM_COLORS[x.i%TEAM_COLORS.length]}"></span></span><span class="bv">${fmt(x.a)}</span></div>`).join('');
+  const c = $('#spreadChip');
+  c.textContent = `Spread ${fmt(sp)}`;
+  c.className = 'chip ' + (sp <= 150 ? 'good' : sp <= 400 ? 'warn' : 'bad');
+  c.title = 'Gap between the strongest and weakest team average';
+  $('#optimizeBtn').hidden = nextTeam() >= 0 || ts.length < 2;
+}
+function renderControls(){
+  const can = nextTeam() >= 0;
+  $('#spinBtn').disabled = spinning || autoRun || !can;
+  $('#instantBtn').disabled = spinning || autoRun || !can;
+  $('#autoBtn').disabled = !can && !autoRun;
+  $('#autoBtn').textContent = autoRun ? 'Stop auto-draft' : 'Auto-draft all';
+  $('#resetBtn').disabled = spinning || autoRun || !S.picks;
+  $('#spinAllBtn').disabled = spinning || autoRun || !can;
+  $('#instantBtn2').disabled = spinning || autoRun || !can;
+  $('#autoBtn2').disabled = !can && !autoRun;
+  $('#autoBtn2').textContent = autoRun ? 'Stop auto-draft' : 'Auto-draft all';
+  $('#resetBtn2').disabled = spinning || autoRun || !S.picks;
+}
+let editTeams = new Set();
+function renderTeams(flashIdx){
+  const nt = nextTeam(), grid = $('#teamGrid');
+  $('#allPlayers').innerHTML = players().map(p => `<option value="${esc(p)}"></option>`).join('');
+  grid.innerHTML = S.teams.map((t,i) => {
+    const editing = editTeams.has(i);
+    const rows = Array.from({length:S.size}, (_,k) => {
+      const p = t.players[k], role = p ? roleOf(p) : '';
+      if (editing){
+        const id = `te-${i}-${k}`;
+        return `<li class="edit"><span class="rk">${k+1}</span>
+          <input id="${id}-n" list="allPlayers" value="${p ? esc(p) : ''}" placeholder="${p ? '' : 'Add player'}" maxlength="32" data-t="${i}" data-k="${k}" data-f="n" aria-label="Player ${k+1}">
+          <input id="${id}-m" type="number" min="0" max="15000" inputmode="numeric" value="${p && hasMMR(p) ? mmr(p) : ''}" placeholder="${SK()}" data-t="${i}" data-k="${k}" data-f="m" aria-label="${SK()}" ${p?'':'disabled'}>
+          <input id="${id}-r" value="${esc(role)}" placeholder="Role" maxlength="16" data-t="${i}" data-k="${k}" data-f="r" aria-label="Role" ${p?'':'disabled'}>
+          <button class="rm" type="button" data-clear="1" data-t="${i}" data-k="${k}" aria-label="Remove from team" title="Remove from team" ${p?'':'disabled'}>×</button></li>`;
+      }
+      if (!p){
+        const miss = isMulti() ? Array.from({length:S.size}, (_,x) => x+1).filter(w => lacks(t, w)) : [];
+        const wk = miss[k - t.players.length];
+        const subE = hasSubSlot() && (isMulti() ? wk === 6 : k === 5);
+        return `<li class="empty"><span class="rk${wk || subE ? ' w' : ''}">${subE ? 'SUB' : wk ? 'W' + wk : k+1}</span><span class="pl">${i === nt && (isMulti() || k === t.players.length) ? 'Picking…' : 'Open'}${wk ? ` · Wheel ${wk}` : ''}${subE ? ' · sub' : ''}</span><span></span></li>`;
+      }
+      const fresh = p === S.lastPick || (S.lastPicks || []).includes(p);
+      return `<li class="${fresh ? 'fresh' : ''}"><span class="rk${isMulti() || isSub(p, k) ? ' w' : ''}" title="${isMulti() ? 'Wheel ' + wheelOf(p) : ''}">${isSub(p, k) ? 'SUB' : isMulti() ? 'W' + (wheelOf(p) || '–') : k+1}</span><span class="pl"><span class="nm2">${esc(p)}</span>${role ? `<span class="rp" title="Preferred role">${esc(role)}</span>` : ''}</span>${mmrTag(p)}</li>`;
+    }).join('');
+    return `<div class="team${i===nt?' next':''}${i===flashIdx?' flash':''}" data-i="${i}">
+      <div class="team-h"><span class="badge" style="background:${TEAM_COLORS[i%TEAM_COLORS.length]}">${i+1}</span>
+      <input id="tn-${i}" value="${esc(t.name)}" maxlength="32" aria-label="Team ${i+1} name" data-i="${i}">
+      ${anyMMR() && t.players.length ? `<span class="avg" title="Average ${SK()}">⌀ ${fmt(teamAvg(t))}</span>` : ''}<span class="chip">${t.players.length}/${S.size}</span>
+      <button class="tedit" type="button" data-edit="${i}" aria-pressed="${editing}">${editing ? 'Done' : 'Edit'}</button></div>
+      <ul class="slots">${rows}</ul>${editing ? '<p class="edit-hint">Type or pick a name to add or swap a player. Players are listed from highest to lowest ' + SK() + '.</p>' : ''}</div>`;
+  }).join('');
+  const bench = S.bench.length ? S.bench : [];
+  $('#bench').hidden = !bench.length;
+  $('#benchList').innerHTML = bench.slice().sort((a,b) => mmr(b) - mmr(a)).map(b => `<span>${esc(b)}${anyMMR() ? ` · ${fmt(mmr(b))}` : ''}${roleOf(b) ? ` · ${esc(roleOf(b))}` : ''}</span>`).join('');
+  $('#picksChip').textContent = `${S.picks} / ${Math.min(slotsTotal(), players().length)} picked`;
+  renderBalance();
+}
+function renderSummary(){
+  const ps = players();
+  $('#poolChip').textContent = ps.length + (ps.length === 1 ? ' player' : ' players');
+  $('#sumTeams').textContent = S.teams.length;
+  $('#sumLeft').textContent = nextTeam() < 0 ? 0 : remaining().length;
+  const subs = S.locked ? S.bench.length : Math.max(0, ps.length - slotsTotal());
+  $('#sumSubs').textContent = subs;
+  const nt = nextTeam(), oc = $('#onclock');
+  if (nt >= 0){
+    $('#onclockDot').textContent = nt+1; $('#onclockDot').style.background = TEAM_COLORS[nt%TEAM_COLORS.length];
+    $('#onclockLabel').textContent = `On the clock · pick ${S.picks+1}` + (S.mode === 'balanced' && anyMMR() ? ` · tier ${roundNo()} · ${wheelPool().length} in wheel` : '');
+    $('#onclockTeam').textContent = S.teams[nt].name;
+  } else {
+    $('#onclockDot').textContent = '✓'; $('#onclockDot').style.background = 'var(--radiant)';
+    $('#onclockLabel').textContent = ps.length ? 'Draft complete' : 'Waiting';
+    $('#onclockTeam').textContent = ps.length ? `${S.teams.length} teams ready` : 'Add players to begin';
+  }
+}
+function renderAll(flashIdx){ renderSettings(); renderTeams(flashIdx); renderSummary(); renderControls(); renderWheels(); $('#tTitle').value = S.title; }
+
+/* ---------- Bracket ---------- */
+const playable = () => S.teams.map((t,i)=>i).filter(i => S.teams[i].players.length);
+function getSeeds(){
+  const ids = playable();
+  if (!S.seeds || S.seeds.length !== ids.length || !S.seeds.every(x => ids.includes(x))) S.seeds = ids.slice();
+  return S.seeds;
+}
+function seedOrder(P){ let s = [1,2]; while (s.length < P){ const m = s.length*2; s = s.flatMap(x => [x, m+1-x]); } return s; }
+const tName = i => i === -1 ? 'BYE' : (S.teams[i] ? S.teams[i].name : 'TBD');
+const res = id => S.results[id] || (S.results[id] = {});
+
+// Single elimination: returns rounds of {id,a,b,w}
+function buildSingle(seeds, prefix='W'){
+  const n = seeds.length; if (n < 2) return [];
+  let P = 1; while (P < n) P *= 2;
+  const order = seedOrder(P);
+  const rounds = [];
+  let cur = [];
+  for (let m=0; m<P/2; m++){
+    const sa = order[2*m], sb = order[2*m+1];
+    const a = sa <= n ? seeds[sa-1] : -1, b = sb <= n ? seeds[sb-1] : -1;
+    cur.push(mk(`${prefix}1-${m+1}`, a, b, sa, sb));
+  }
+  rounds.push(cur);
+  let r = 2;
+  while (cur.length > 1){
+    const nxt = [];
+    for (let m=0; m<cur.length/2; m++) nxt.push(mk(`${prefix}${r}-${m+1}`, winner(cur[2*m]), winner(cur[2*m+1])));
+    rounds.push(nxt); cur = nxt; r++;
+  }
+  return rounds;
+}
+function mk(id, a, b, sa, sb){
+  const m = { id, a, b, sa, sb, w:null };
+  const rr = S.results[id];
+  if (a === -1 && b === -1){ m.w = -1; m.bye = true; }
+  else if (a === -1 && b != null){ m.w = b; m.bye = true; }
+  else if (b === -1 && a != null){ m.w = a; m.bye = true; }
+  else if (a != null && b != null && rr && rr.w != null){ if (rr.w === a || rr.w === b) m.w = rr.w; else rr.w = undefined; }
+  return m;
+}
+const winner = m => m.w;
+const loser = m => (m.w == null || m.a == null || m.b == null) ? null : (m.w === m.a ? m.b : m.a);
+
+// Double elimination built on the single bracket
+function buildDouble(seeds){
+  const W = buildSingle(seeds, 'W'); if (!W.length) return null;
+  const L = [];
+  // L round 1: losers of W round 1 paired
+  const lose = m => m.bye ? -1 : loser(m);
+  let cur = [];
+  const w1 = W[0];
+  for (let m=0; m<w1.length/2; m++) cur.push(mkL(`L1-${m+1}`, lose(w1[2*m]), lose(w1[2*m+1])));
+  if (cur.length) L.push(cur);
+  let lr = 2;
+  for (let r=1; r<W.length; r++){
+    // drop-in round: survivors vs losers of W round r (reversed for variety)
+    const drops = W[r].map(lose).reverse();
+    if (!cur.length){ cur = drops.map((d,i) => mkL(`L${lr}-${i+1}`, d, -1)); }
+    else cur = cur.map((m,i) => mkL(`L${lr}-${i+1}`, winner(m), drops[i]));
+    L.push(cur); lr++;
+    if (cur.length > 1){
+      const nxt = []; for (let m=0; m<cur.length/2; m++) nxt.push(mkL(`L${lr}-${m+1}`, winner(cur[2*m]), winner(cur[2*m+1])));
+      L.push(nxt); cur = nxt; lr++;
+    }
+  }
+  const wChamp = winner(W[W.length-1][0]), lChamp = cur.length ? winner(cur[0]) : (W.length === 1 ? loser(W[0][0]) : null);
+  const GF = mk('GF-1', wChamp, lChamp);
+  let GF2 = null;
+  if (GF.w != null && GF.w === lChamp && lChamp != null) GF2 = mk('GF-2', GF.a, GF.b);
+  else if (S.results['GF-2']) delete S.results['GF-2'];
+  return { W, L, GF, GF2 };
+}
+function mkL(id, a, b){
+  // -1 means "no team will come" (bye), null means TBD
+  const m = mk(id, a, b);
+  return m;
+}
+
+const roundName = (r, total, isRR) => {
+  const left = total - r;
+  if (left === 1) return 'Final'; if (left === 2) return 'Semifinals'; if (left === 3) return 'Quarterfinals';
+  return 'Round ' + (r+1);
+};
+const seriesOpts = ['BO1','BO2','BO3','BO5'];
+const seriesSel = (key, def) => {
+  const v = S.series[key] || def;
+  return `<select data-series="${key}" aria-label="Series length">${seriesOpts.map(o => `<option${o===v?' selected':''}>${o}</option>`).join('')}</select>`;
+};
+
+function matchHTML(m, extraCls=''){
+  const r = S.results[m.id] || {};
+  const ready = m.a != null && m.b != null && m.a !== -1 && m.b !== -1;
+  const slot = (side) => {
+    const t = m[side], seed = side === 'a' ? m.sa : m.sb;
+    let cls = t == null ? 'tbd' : t === -1 ? 'bye' : '';
+    if (m.w != null && t != null && t !== -1 && !m.bye) cls += m.w === t ? ' win' : ' lose';
+    if (m.bye && t !== -1 && t != null) cls += ' win';
+    const label = t == null ? 'TBD' : t === -1 ? 'BYE' : esc(tName(t));
+    return `<div class="slot ${cls}"><span class="sd">${seed ?? ''}</span><button class="nm" type="button" data-pick="${m.id}" data-team="${t}" ${ready?'':'disabled'} title="${ready?'Set as winner':''}">${label}</button><input id="sc-${m.id}-${side}" inputmode="numeric" maxlength="2" data-score="${m.id}" data-side="${side}" value="${esc(r['s'+side] ?? '')}" ${ready?'':'disabled'} aria-label="Score"></div>`;
+  };
+  return `<div class="match ${extraCls}" data-mid="${m.id}">${slot('a')}${slot('b')}</div>`;
+}
+function roundsHTML(rounds, names, keyPrefix, defaults){
+  return rounds.map((rd, r) => `<div class="round" data-round="${r}"><div class="round-h"><b>${names[r]}</b>${seriesSel(keyPrefix + r, defaults[r])}</div><div class="round-matches">${rd.map(m => matchHTML(m, (keyPrefix==='W' && r===rounds.length-1 && S.format==='single') ? 'final' : '')).join('')}</div></div>`).join('');
+}
+
+let champ = null, champShown = null, celebrate = false;
+function renderBracket(){
+  $('#bTitle').textContent = S.title || 'HASTE Cup';
+  document.querySelectorAll('#formatSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.format === S.format));
+  const host = $('#bracketHost'), ids = playable();
+  champ = null;
+  if (ids.length < 2){
+    $('#bSub').textContent = '';
+    host.innerHTML = `<div class="panel b-empty"><h3>No teams yet</h3><p>Draft at least two teams on the wheel, then come back here.</p><p><button class="btn primary" type="button" data-goto="draft">Go to Team Draft</button></p></div>`;
+    $('#champion').hidden = true; return;
+  }
+  const seeds = getSeeds();
+  $('#bSub').textContent = `${ids.length} teams · ${G().sizeLabel(S.size)} · ${FORMAT_NAMES[S.format]}`;
+  $('#bHint').textContent = S.format === 'points' ? 'Type each team\'s placement (#) and kills (K) for every match. Standings update as you type. A placement used twice in one match turns red.' : 'Click a team name to advance it. Scores are optional. Changing an earlier result clears the matches that depended on it.';
+  ['#reseedBtn','#mmrSeedBtn'].forEach(x => $(x).hidden = S.format === 'points');
+  if (S.format === 'single'){
+    const R = buildSingle(seeds);
+    const names = R.map((_,r) => roundName(r, R.length));
+    const defs = R.map((_,r) => R.length - r === 1 ? 'BO3' : 'BO1');
+    host.innerHTML = `<div class="bracket-scroll"><div class="bracket-inner" id="bi"><svg class="links" id="links"></svg>${roundsHTML(R, names, 'W', defs)}</div></div>`;
+    champ = R[R.length-1][0].w;
+    drawLinks([R]);
+  } else if (S.format === 'double'){
+    const D = buildDouble(seeds);
+    const wn = D.W.map((_,r) => r === D.W.length-1 ? 'Upper Final' : 'Upper R' + (r+1));
+    const ln = D.L.map((_,r) => r === D.L.length-1 ? 'Lower Final' : 'Lower R' + (r+1));
+    const gf = [D.GF].concat(D.GF2 ? [D.GF2] : []);
+    host.innerHTML = `
+      <div class="eyebrow" style="margin:0 0 8px">Upper bracket</div>
+      <div class="bracket-scroll"><div class="bracket-inner" id="bi"><svg class="links" id="links"></svg>${roundsHTML(D.W, wn, 'W', D.W.map(()=> 'BO1'))}
+        <div class="round"><div class="round-h"><b>Grand Final</b>${seriesSel('GF','BO3')}</div><div class="round-matches">${gf.map((m,i) => (i?'<div class="eyebrow">Bracket reset</div>':'') + matchHTML(m,'final')).join('')}</div></div>
+      </div></div>
+      <div class="eyebrow" style="margin:20px 0 8px">Lower bracket</div>
+      <div class="bracket-scroll"><div class="bracket-inner" id="bi2"><svg class="links" id="links2"></svg>${D.L.length ? roundsHTML(D.L, ln, 'L', D.L.map(()=> 'BO1')) : '<p class="hint">Not needed with two teams.</p>'}</div></div>`;
+    const last = D.GF2 || D.GF;
+    if (last.w != null && (D.GF2 || D.GF.w === D.GF.a)) champ = last.w;
+    drawLinks([D.W], 'bi', 'links'); drawLinks([D.L], 'bi2', 'links2', true);
+  } else if (S.format === 'points'){
+    renderPoints(seeds, host);
+  } else {
+    renderRR(seeds, host);
+  }
+  renderChampion();
+}
+function renderChampion(){
+  const el = $('#champion');
+  if (champ == null || champ === -1){ el.hidden = true; champShown = null; celebrate = false; return; }
+  const t = S.teams[champ];
+  el.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4c6 5 12 6 16 6 0 16-6 28-16 34C14 38 8 26 8 10c4 0 10-1 16-6z" fill="#e3b24f" stroke="#0a0c15" stroke-width="1.5"/><path d="M24 12l3 8h8l-6.5 5 2.5 8-7-5-7 5 2.5-8L13 20h8z" fill="#0a0c15" opacity=".8"/></svg>
+    <div><div class="eyebrow">${esc(S.title || 'HASTE Cup')} champion</div><div class="nm">${esc(t.name)}</div><div class="roster">${t.players.map(esc).join(' · ')}</div></div>`;
+  el.hidden = false;
+  const key = S.format + ':' + champ;
+  if (champShown !== key){ if (celebrate) { confetti(); winSound(); } champShown = key; }
+  celebrate = false;
+}
+function drawLinks(groups, innerId='bi', svgId='links'){
+  requestAnimationFrame(() => {
+    const inner = document.getElementById(innerId), svg = document.getElementById(svgId);
+    if (!inner || !svg) return;
+    const base = inner.getBoundingClientRect();
+    const rounds = [...inner.querySelectorAll('.round[data-round]')];
+    let d = '';
+    for (let r=1; r<rounds.length; r++){
+      const prev = [...rounds[r-1].querySelectorAll('.match')], cur = [...rounds[r].querySelectorAll('.match')];
+      const ratio = prev.length / cur.length;
+      cur.forEach((m, i) => {
+        const mr = m.getBoundingClientRect(), x2 = mr.left - base.left, y2 = mr.top - base.top + mr.height/2;
+        const srcs = ratio >= 2 ? [prev[2*i], prev[2*i+1]] : [prev[i]];
+        srcs.forEach(p => { if (!p) return;
+          const pr = p.getBoundingClientRect(), x1 = pr.right - base.left, y1 = pr.top - base.top + pr.height/2, xm = (x1 + x2)/2;
+          d += `M${x1} ${y1}H${xm}V${y2}H${x2}`;
+        });
+      });
+    }
+    svg.innerHTML = `<path d="${d}" fill="none" stroke="#353f62" stroke-width="1.5"/>`;
+  });
+}
+const FORMAT_NAMES = { single:'Single elimination', double:'Double elimination', rr:'Round robin', points:'Points table' };
+const PLACE_PTS = [10, 6, 5, 4, 3, 2, 1, 1];
+function ptsRows(seeds){
+  const P = S.pts, M = P.matches;
+  return seeds.map(i => {
+    let place = 0, kills = 0, played = 0, wins = 0;
+    for (let m = 0; m < M; m++){
+      const d = P.data[`${m}-${i}`] || {}, pl = parseInt(d.p), kl = parseInt(d.k);
+      if (!isNaN(pl)){ place += PLACE_PTS[pl-1] || 0; played++; if (pl === 1) wins++; }
+      if (!isNaN(kl)) kills += kl;
+    }
+    return { i, place, kills, wins, played, total: place + kills };
+  });
+}
+const ptsStandings = seeds => ptsRows(seeds).sort((a,b) => b.total - a.total || b.wins - a.wins || b.place - a.place || b.kills - a.kills);
+function renderPoints(seeds, host){
+  const P = S.pts, M = P.matches, rows = ptsRows(seeds), stand = ptsStandings(seeds);
+  const byI = Object.fromEntries(rows.map(r => [r.i, r]));
+  const dupes = new Set();
+  for (let m = 0; m < M; m++){
+    const seen = {};
+    seeds.forEach(i => { const v = (P.data[`${m}-${i}`] || {}).p; if (v){ if (seen[v] != null){ dupes.add(`${m}-${i}`); dupes.add(`${m}-${seen[v]}`); } else seen[v] = i; } });
+  }
+  if (seeds.length && rows.every(r => r.played === M)) champ = stand[0].i;
+  const cell = (m, i, f) => { const key = `${m}-${i}`, v = (P.data[key] || {})[f] ?? ''; return `<td class="${f === 'p' ? 'ml' : ''}"><input id="pt-${key}-${f}" inputmode="numeric" maxlength="3" value="${esc(v)}" data-pt="${key}" data-f="${f}" class="${f === 'p' && dupes.has(key) ? 'dup' : ''}" aria-label="${esc(tName(i))} match ${m+1} ${f === 'p' ? 'placement' : 'kills'}"></td>`; };
+  host.innerHTML = `
+    <div class="pts-bar"><label class="eyebrow" for="ptsMatches">Matches</label><input id="ptsMatches" type="number" min="1" max="20" value="${M}" data-ptsm="1">
+      <span class="hint">Placement points: 1st 10 · 2nd 6 · 3rd 5 · 4th 4 · 5th 3 · 6th 2 · 7th–8th 1 · each kill 1</span></div>
+    <div class="rr">
+      <div class="panel" style="overflow-x:auto;min-width:0"><table class="pts">
+        <thead><tr><th class="tn">Team</th>${Array.from({length:M}, (_,m) => `<th class="m" colspan="2">M${m+1}</th>`).join('')}<th>Total</th></tr>
+        <tr><th></th>${Array.from({length:M}, () => '<th class="m">#</th><th>K</th>').join('')}<th></th></tr></thead>
+        <tbody>${seeds.map(i => `<tr><td class="tn">${esc(tName(i))}</td>${Array.from({length:M}, (_,m) => cell(m, i, 'p') + cell(m, i, 'k')).join('')}<td class="n">${byI[i].total}</td></tr>`).join('')}</tbody>
+      </table></div>
+      <div class="panel"><div class="panel-h"><h2>Standings</h2><span class="chip">${Math.min(...rows.map(r => r.played))}/${M} matches</span></div>
+        <div style="overflow-x:auto"><table class="stand"><thead><tr><th>#</th><th>Team</th><th class="n">Wins</th><th class="n">Place</th><th class="n">Kills</th><th class="n">Pts</th></tr></thead>
+        <tbody>${stand.map((r,k) => `<tr><td>${k+1}</td><td>${esc(tName(r.i))}</td><td class="n">${r.wins}</td><td class="n">${r.place}</td><td class="n">${r.kills}</td><td class="n">${r.total}</td></tr>`).join('')}</tbody></table></div>
+        <div class="panel-b"><p class="hint">Ties break on match wins, then placement points, then kills.</p></div></div>
+    </div>`;
+}
+function renderRR(seeds, host){
+  const t = seeds.slice(); if (t.length % 2) t.push(-1);
+  const n = t.length, rounds = [];
+  let arr = t.slice();
+  for (let r=0; r<n-1; r++){
+    const ms = [];
+    for (let i=0; i<n/2; i++){
+      const a = arr[i], b = arr[n-1-i];
+      if (a !== -1 && b !== -1) ms.push(mk(`RR${r+1}-${i+1}`, a, b));
+    }
+    rounds.push(ms);
+    arr = [arr[0], arr[n-1], ...arr.slice(1, n-1)];
+  }
+  const st = {}; seeds.forEach(i => st[i] = {i, w:0, l:0, p:0, sd:0});
+  rounds.flat().forEach(m => {
+    const r = S.results[m.id] || {};
+    if (m.w != null){ st[m.w].w++; st[m.w].p += 3; const lo = m.w === m.a ? m.b : m.a; st[lo].l++; }
+    const sa = parseInt(r.sa), sb = parseInt(r.sb);
+    if (!isNaN(sa) && !isNaN(sb)){ st[m.a].sd += sa - sb; st[m.b].sd += sb - sa; }
+  });
+  const table = Object.values(st).sort((x,y) => y.p - x.p || y.sd - x.sd || x.l - y.l);
+  const played = rounds.flat().filter(m => m.w != null).length, total = rounds.flat().length;
+  if (played === total && total) champ = table[0].i;
+  host.innerHTML = `<div class="rr">
+    <div class="rr-rounds">${rounds.map((ms, r) => `<div class="rr-round"><h3>Round ${r+1}</h3>${ms.map(m => matchHTML(m)).join('')}</div>`).join('')}</div>
+    <div class="panel"><div class="panel-h"><h2>Standings</h2><span class="chip">${played}/${total} played</span></div>
+      <div style="overflow-x:auto"><table class="stand"><thead><tr><th>#</th><th>Team</th><th class="n">W</th><th class="n">L</th><th class="n">+/-</th><th class="n">Pts</th></tr></thead>
+      <tbody>${table.map((s,k) => `<tr><td>${k+1}</td><td>${esc(tName(s.i))}</td><td class="n">${s.w}</td><td class="n">${s.l}</td><td class="n">${s.sd>0?'+':''}${s.sd}</td><td class="n">${s.p}</td></tr>`).join('')}</tbody></table></div>
+      <div class="panel-b"><p class="hint">3 points per win. Ties break on score difference, then fewer losses.</p></div></div>
+  </div>`;
+}
+
+/* ---------- Copy text ---------- */
+function teamsText(){
+  const lines = [`**${S.title || 'HASTE Cup'} · ${G().name} Teams (${G().sizeLabel(S.size)})**`];
+  const M = anyMMR();
+  S.teams.forEach((t,i) => { if (!t.players.length) return; lines.push(`\n**${i+1}. ${t.name}**${M ? ` (avg ${fmt(teamAvg(t))} ${SK()})` : ''}`); t.players.forEach((p,k) => lines.push(`${isSub(p, k) ? 'Sub' : k+1}. ${p}${M ? ` · ${hasMMR(p)?'':'~'}${fmt(mmr(p))}` : ''}${roleOf(p) ? ` · role ${roleOf(p)}` : ''}`)); });
+  if (M && S.picks) lines.push(`\nSpread between teams: ${fmt(spread())} ${SK()}`);
+  if (S.bench.length) lines.push(`\nSubs: ${S.bench.join(', ')}`);
+  return lines.join('\n');
+}
+function bracketText(){
+  const lines = [`**${S.title || 'HASTE Cup'} · ${FORMAT_NAMES[S.format]}**`];
+  if (S.format === 'points'){
+    ptsStandings(getSeeds()).forEach((r,k) => lines.push(`${k+1}. ${tName(r.i)} · ${r.total} pts (${r.wins} wins, ${r.place} placement, ${r.kills} kills)`));
+    if (champ != null && champ !== -1) lines.push(`\n🏆 Champion: ${tName(champ)}`);
+    return lines.join('\n');
+  }
+  document.querySelectorAll('#bracketHost .match').forEach(m => {
+    const id = m.dataset.mid, r = S.results[id] || {};
+    const names = [...m.querySelectorAll('.nm')].map(b => b.textContent);
+    const win = m.querySelector('.slot.win .nm');
+    if (names.includes('BYE')) return;
+    lines.push(`${id}: ${names[0]} ${r.sa ?? ''}${r.sa||r.sb?' - ':' vs '}${r.sb ?? ''} ${names[1]}${win ? '  → ' + win.textContent : ''}`);
+  });
+  if (champ != null && champ !== -1) lines.push(`\n🏆 Champion: ${tName(champ)}`);
+  return lines.join('\n');
+}
+async function copy(text, okMsg){
+  try { await navigator.clipboard.writeText(text); toast(okMsg); }
+  catch {
+    const ta = document.createElement('textarea'); ta.className = 'copybox'; ta.value = text; ta.readOnly = true;
+    const host = document.createElement('div'); host.className = 'panel'; host.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,520px);z-index:60;padding:16px;display:flex;flex-direction:column;gap:10px';
+    host.innerHTML = '<b style="font-family:var(--f-display)">Select and copy this text</b>';
+    const close = document.createElement('button'); close.className = 'btn'; close.textContent = 'Close'; close.onclick = () => host.remove();
+    host.append(ta, close); document.body.append(host); ta.focus(); ta.select();
+  }
+}
+
+/* ---------- Toast + confetti ---------- */
+let toastT;
+function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2200); }
+function confetti(){
+  if (reduce) return;
+  const c = $('#confetti'); c.hidden = false; const x = c.getContext('2d');
+  c.width = innerWidth; c.height = innerHeight;
+  const cols = ['#e3b24f','#e5483b','#45d1a0','#ebe8e1'];
+  const ps = Array.from({length:160}, () => ({ x: innerWidth/2 + (Math.random()-.5)*200, y: innerHeight*0.35, vx:(Math.random()-.5)*14, vy: -Math.random()*14 - 4, r: Math.random()*6+3, c: cols[rnd(4)], a: Math.random()*6, va:(Math.random()-.5)*.4 }));
+  let f = 0;
+  (function loop(){
+    x.clearRect(0,0,c.width,c.height);
+    ps.forEach(p => { p.vy += .35; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.a += p.va; x.save(); x.translate(p.x,p.y); x.rotate(p.a); x.fillStyle = p.c; x.fillRect(-p.r/2,-p.r/4,p.r,p.r/2); x.restore(); });
+    if (++f < 150) requestAnimationFrame(loop); else { x.clearRect(0,0,c.width,c.height); c.hidden = true; }
+  })();
+}
+
+/* ---------- Routing ---------- */
+function show(view){
+  const v = view === 'bracket' ? 'bracket' : 'draft';
+  $('#view-draft').hidden = v !== 'draft'; $('#view-bracket').hidden = v !== 'bracket';
+  $('#tab-draft').setAttribute('aria-selected', v === 'draft'); $('#tab-bracket').setAttribute('aria-selected', v === 'bracket');
+  if (v === 'bracket') renderBracket(); else requestAnimationFrame(sizeCanvas);
+}
+const route = () => show(location.hash.slice(1));
+function go(v){ if (location.hash !== '#' + v) location.hash = v; else show(v); }
+
+/* ---------- Events ---------- */
+// Discord sign-up messages pasted into the list become one line per player, named by Discord name
+const looksLikeSignups = t => t.split(/\r?\n/).filter(l => /^\s*(discord|dota\s*ign|pubg\s*ign|pubg\s*id|ign|peak\s*mmr|peak|tier|rank|rp|kd)\b\s*[:：]?/i.test(l)).length >= 2 && /^\s*discord\b/im.test(t);
+$('#roster').addEventListener('input', e => {
+  const v = e.target.value;
+  if (!S.locked && looksLikeSignups(v)){
+    S.discordText = v; S.importName = 'discord';
+    const r = parseDiscord(v, S.latestOnly), n = r.players.length;
+    if (n){
+      const blocks = v.split(/\r?\n/).filter(l => /^\s*discord\b/i.test(l)).length;
+      const used = r.hasDivider && S.latestOnly ? r.total : blocks;
+      S.importNote = `${used} sign-up${used === 1 ? '' : 's'} found` + (used > n ? ` · ${used - n} repeated (same Discord name, latest kept)` : '') + ` → ${n} players`
+        + (r.hasDivider && S.latestOnly ? `. Only sign-ups after the last ----- line are used (${r.allCount} in the whole paste). Untick that in the Discord tab to use everyone.` : '.');
+      importDiscord(true); toast(`${n} players added by Discord name`); return;
+    }
+  }
+  if (v === S.roster) return;
+  S.importNote = '';
+  S.roster = v; S.sample = false; syncTeams(); wheelNames = wheelPool(); drawWheel(); renderAll(); save();
+});
+$('#discordBox').addEventListener('input', e => { S.discordText = e.target.value; renderDiscord(); save(); });
+$('#discordBox').addEventListener('paste', () => setTimeout(() => { S.discordText = $('#discordBox').value; renderDiscord(); save(); if (!S.locked) importDiscord(true); }, 0));
+$('#nameSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.importName = b.dataset.name; renderDiscord(); save(); });
+$('#latestOnly').onchange = e => { S.latestOnly = e.target.checked; renderDiscord(); save(); };
+$('#dLoad').onclick = () => importDiscord(true);
+$('#dAdd').onclick = () => importDiscord(false);
+$('#entrySeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.entry = b.dataset.entry; renderSettings(); save(); });
+$('#addForm').addEventListener('submit', e => {
+  e.preventDefault(); if (S.locked) return;
+  const name = $('#newName').value.trim().replace(/[,|;\t]/g, ' ').trim(), raw = $('#newMMR').value.trim();
+  if (!name){ $('#newName').focus(); return; }
+  const v = raw === '' ? '' : parseInt(raw, 10), role = $('#newRole').value.trim();
+  const r = rosterData(), lines = r.lines.slice(), idx = r.list.findIndex(p => p.toLowerCase() === name.toLowerCase());
+  if (idx >= 0){ lines[idx] = lineFor(r.list[idx], v === '' && r.list[idx] in r.map ? r.map[r.list[idx]] : v, role || roleOf(r.list[idx])); toast(`Updated ${r.list[idx]}`); }
+  else lines.push(lineFor(name, v, role));
+  if (S.sample && idx < 0){ lines.length = 0; lines.push(lineFor(name, v, role)); toast('Example players cleared'); }
+  setLines(lines);
+  $('#newName').value = ''; $('#newMMR').value = ''; $('#newRole').value = ''; $('#newName').focus();
+});
+$('#newName').addEventListener('keydown', e => { if (e.key === 'Enter' && $('#newName').value.trim() && !$('#newMMR').value){ e.preventDefault(); $('#newMMR').focus(); } });
+$('#plist').addEventListener('change', e => {
+  const name = e.target.dataset.p, f = e.target.dataset.f; if (name == null || !f) return;
+  const v = e.target.value.trim();
+  afterFocus(() => updatePlayer(name, f === 'm' ? { mmr: v === '' ? '' : parseInt(v, 10) } : { role: v }));
+});
+$('#plist').addEventListener('click', e => {
+  const b = e.target.closest('[data-rm]'); if (!b || S.locked) return;
+  const r = rosterData(), lines = r.lines.slice(); lines.splice(r.list.indexOf(b.dataset.rm), 1); setLines(lines);
+});
+function setSlot(i, k, raw){
+  const team = S.teams[i], old = team.players[k];
+  const wasComplete = nextTeam() < 0;
+  const r = rosterData();
+  const name = raw ? (r.list.find(p => p.toLowerCase() === raw.toLowerCase()) || raw) : '';
+  if (old && name === old){ renderAll(); return; }
+  S.locked = true;
+  // a player taken out goes to Subs once the draft is done, otherwise back into the wheel
+  const drop = p => { if (p && wasComplete && !S.bench.includes(p)) S.bench.push(p); };
+  if (!name){ team.players.splice(k, 1); drop(old); }
+  else {
+    if (!r.list.includes(name)){ S.roster = r.lines.concat(lineFor(name, '', '')).join('\n'); S.sample = false; $('#roster').value = S.roster; }
+    const j = S.teams.findIndex(t => t.players.includes(name));
+    if (j >= 0){ const y = S.teams[j].players.indexOf(name); if (old) S.teams[j].players[y] = old; else S.teams[j].players.splice(y, 1); }
+    else { const b = S.bench.indexOf(name); if (b >= 0){ S.bench.splice(b, 1); if (old) S.bench.push(old); } else drop(old); }
+    if (old) team.players[team.players.indexOf(old)] = name; else team.players.push(name);
+  }
+  sortTeams();
+  S.picks = S.teams.reduce((a,t) => a + t.players.length, 0); S.lastPick = null;
+  if (nextTeam() < 0) S.bench = S.bench.concat(remaining());
+  S.seeds = null; S.results = {};
+  wheelNames = wheelPool(); $('#reveal').hidden = true; drawWheel(); renderAll(); save();
+}
+$('#teamGrid').addEventListener('click', e => {
+  const ed = e.target.closest('[data-edit]');
+  if (ed){ const i = +ed.dataset.edit; editTeams.has(i) ? editTeams.delete(i) : editTeams.add(i); renderTeams(); if (editTeams.has(i)) { const f = document.getElementById(`te-${i}-0-n`); if (f) f.focus(); } return; }
+  const cl = e.target.closest('[data-clear]');
+  if (cl && !spinning) setSlot(+cl.dataset.t, +cl.dataset.k, '');
+});
+$('#teamGrid').addEventListener('change', e => {
+  const el = e.target, f = el.dataset.f; if (!f || spinning) return;
+  const i = +el.dataset.t, k = +el.dataset.k, old = S.teams[i].players[k], v = el.value.trim();
+  if (f === 'n') afterFocus(() => setSlot(i, k, v.replace(/[,|;\t]/g, ' ').replace(/\s+/g, ' ').trim()));
+  else if (old && f === 'm') afterFocus(() => updatePlayer(old, { mmr: v === '' ? '' : parseInt(v, 10) }));
+  else if (old && f === 'r') afterFocus(() => updatePlayer(old, { role: v }));
+});
+$('#modeSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || S.locked) return; S.mode = b.dataset.mode; syncTeams(); wheelNames = wheelPool(); drawWheel(); renderAll(); save(); });
+$('#optimizeBtn').onclick = () => { const before = spread(); optimize(); const after = spread(); S.seeds = null; S.results = {}; S.lastPick = null; save(); renderAll(); toast(after < before ? `Spread ${fmt(before)} → ${fmt(after)} ${SK()}` : 'Teams are already as even as swaps can make them'); };
+$('#mmrSeedBtn').onclick = () => { if (!anyMMR()){ toast('Add ' + SK() + ' to the player pool first'); return; } S.seeds = playable().sort((a,b) => teamAvg(S.teams[b]) - teamAvg(S.teams[a])); S.results = {}; save(); champShown = null; renderBracket(); toast('Seeded by team average ' + SK() + ''); };
+$('#shuffleRoster').onclick = () => { S.roster = shuffle(rosterData().lines).join('\n'); $('#roster').value = S.roster; syncTeams(); wheelNames = wheelPool(); drawWheel(); renderAll(); save(); };
+$('#sortRoster').onclick = () => { S.roster = rosterData().lines.slice().sort((a,b) => (parseLine(b).mmr ?? -1) - (parseLine(a).mmr ?? -1) || a.localeCompare(b, undefined, {sensitivity:'base'})).join('\n'); $('#roster').value = S.roster; syncTeams(); wheelNames = wheelPool(); drawWheel(); renderAll(); save(); };
+$('#clearRoster').onclick = () => { S.roster = ''; S.sample = false; $('#roster').value = ''; syncTeams(); wheelNames = []; drawWheel(); renderAll(); save(); $('#roster').focus(); };
+$('#sizeSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || S.locked) return; S.size = +b.dataset.size; syncTeams(); renderAll(); save(); });
+$('#autoCount').onchange = e => { S.autoCount = e.target.checked; if (!S.autoCount) S.count = teamCount(); syncTeams(); renderAll(); save(); };
+$('#teamCount').addEventListener('input', e => { const v = parseInt(e.target.value); if (!v) return; S.autoCount = false; S.count = Math.max(2, Math.min(64, v)); syncTeams(); renderTeams(); renderSummary(); renderControls(); $('#autoCount').checked = false; save(); });
+$('#teamGrid').addEventListener('input', e => { const i = e.target.dataset.i; if (i == null) return; S.teams[i].name = e.target.value; S.names[i] = e.target.value; renderSummary(); save(); });
+$('#spinBtn').onclick = () => spin(false);
+$('#spinAllBtn').onclick = () => spinAll(false);
+$('#instantBtn2').onclick = () => instant();
+$('#resetBtn2').onclick = () => resetDraft();
+$('#autoBtn2').onclick = () => { if (autoRun){ stopAuto(); return; } autoRun = true; renderControls(); spinAll(true); };
+$('#editWheelsBtn').onclick = () => { editWheels = !editWheels; renderWheels(); if (editWheels){ const t = $('#wta-1'); if (t) t.focus(); } };
+$('#wheels').addEventListener('submit', e => {
+  const f = e.target.closest('form.wadd'); if (!f) return;
+  e.preventDefault();
+  const inp = f.querySelector('input'), k = +f.dataset.k;
+  addToWheel(k, inp.value);
+  if (!wWarn[k]){ const again = document.getElementById(`waddin-${k}`); if (again){ again.value = ''; again.focus(); } }
+});
+$('#wheels').addEventListener('click', e => {
+  const del = e.target.closest('[data-wdel]');
+  if (del){
+    if (spinning) return;
+    const name = del.dataset.wdel, k = +del.dataset.k;
+    freezeWheels(); S.wheelOf[name] = 0; wWarn[k] = ''; save(); renderAll();
+    toast(`${name} removed from Wheel ${k}. Find them under "Not on any wheel" to put them back.`);
+    return;
+  } const c = e.target.closest('canvas[data-k]'); if (c) spinOne(+c.dataset.k); });
+$('#wheels').addEventListener('change', e => { const ta = e.target.closest('textarea[data-k]'); if (ta) afterFocus(() => applyWheelText(+ta.dataset.k, ta.value)); });
+$('#unwheeled').addEventListener('click', e => {
+  const b = e.target.closest('[data-unw]'); if (!b) return;
+  const name = b.dataset.unw; delete S.wheelOf[name];
+  // put them back on the wheel that fits their MMR, without moving anyone else
+  const ps = players().filter(p => p !== name && S.wheelOf[p] > 0);
+  const tc = S.locked ? S.teams.length : teamCount();
+  const higher = players().filter(p => p !== name && mmr(p) > mmr(name)).length;
+  S.wheelOf[name] = Math.min(NW(), Math.floor(higher / tc) + 1);
+  save(); renderAll(); toast(`${name} added to Wheel ${S.wheelOf[name]}`);
+});
+$('#wheelSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || S.locked) return; S.wheelMode = b.dataset.wm; syncTeams(); wheelNames = wheelPool(); renderAll(); save(); requestAnimationFrame(sizeCanvas); });
+cv.addEventListener('click', () => { if (!autoRun) spin(false); });
+$('#autoBtn').onclick = () => { if (autoRun){ stopAuto(); return; } autoRun = true; renderControls(); spin(true); };
+$('#instantBtn').onclick = instant;
+$('#resetBtn').onclick = resetDraft;
+$('#copyTeams').onclick = () => copy(teamsText(), 'Teams copied');
+$('#toBracket').onclick = () => { if (playable().length < 2){ toast('Draft at least two teams first'); return; } go('bracket'); };
+$('#tTitle').addEventListener('input', e => { S.title = e.target.value; $('#bTitle').textContent = S.title || 'HASTE Cup'; save(); });
+$('#gameSeg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.dataset.game === S.game) return;
+  if (spinning || autoRun){ toast('Wait for the spin to finish first'); return; }
+  save();
+  S = loadGame(b.dataset.game);
+  editTeams = new Set(); editWheels = false; Object.keys(wWarn).forEach(k => { wWarn[k] = ''; }); champShown = null;
+  if (!S.teams.length || (!S.locked && S.teams.length !== teamCount())) syncTeams();
+  $('#roster').value = S.roster; $('#discordBox').value = S.discordText || '';
+  wheelNames = wheelPool(); $('#reveal').hidden = true;
+  save(); renderMute(); renderAll(); route(); requestAnimationFrame(sizeCanvas);
+  toast(`${G().name} corner · your ${G().name} players and teams are saved separately`);
+});
+$('#muteBtn').onclick = () => { S.muted = !S.muted; renderMute(); save(); };
+document.querySelectorAll('.tab').forEach(t => t.onclick = () => go(t.dataset.view));
+document.addEventListener('click', e => { const g = e.target.closest('[data-goto]'); if (g) go(g.dataset.goto); });
+document.addEventListener('keydown', e => {
+  if ($('#view-draft').hidden || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return;
+  if (e.code === 'Space'){ e.preventDefault(); if (!autoRun) doSpin(false); }
+  if (e.key === 'a' || e.key === 'A') (isMulti() ? $('#autoBtn2') : $('#autoBtn')).click();
+});
+
+$('#formatSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.format = b.dataset.format; save(); renderBracket(); });
+$('#reseedBtn').onclick = () => { S.seeds = shuffle(playable()); S.results = {}; save(); champShown = null; renderBracket(); toast('Seeds shuffled'); };
+$('#clearResults').onclick = () => { S.results = {}; S.pts.data = {}; save(); champShown = null; renderBracket(); toast('Results cleared'); };
+$('#copyBracket').onclick = () => copy(bracketText(), 'Results copied');
+$('#bracketHost').addEventListener('click', e => {
+  const b = e.target.closest('[data-pick]'); if (!b || b.disabled) return;
+  const r = res(b.dataset.pick), t = +b.dataset.team;
+  r.w = r.w === t ? undefined : t; if (r.w === undefined) delete r.w;
+  save(); tone(880,.06,'triangle',.05); celebrate = true; renderBracket();
+});
+$('#bracketHost').addEventListener('change', e => {
+  if (e.target.dataset.ptsm){ S.pts.matches = Math.max(1, Math.min(20, parseInt(e.target.value) || 1)); save(); renderBracket(); return; }
+  if (e.target.dataset.pt){
+    const key = e.target.dataset.pt, f = e.target.dataset.f, v = e.target.value.replace(/\D/g, '');
+    (S.pts.data[key] || (S.pts.data[key] = {}))[f] = v; save(); celebrate = true;
+    afterFocus(renderBracket); return;
+  }
+  const s = e.target.dataset.series; if (s){ S.series[s] = e.target.value; save(); return; }
+  const id = e.target.dataset.score; if (!id) return;
+  const r = res(id), v = e.target.value.replace(/\D/g,'');
+  r['s' + e.target.dataset.side] = v;
+  const sa = parseInt(r.sa), sb = parseInt(r.sb);
+  if (!isNaN(sa) && !isNaN(sb) && sa !== sb){
+    const m = e.target.closest('.match'), btns = m.querySelectorAll('[data-pick]');
+    r.w = +btns[sa > sb ? 0 : 1].dataset.team;
+    save(); celebrate = true; renderBracket(); return;
+  }
+  save();
+});
+addEventListener('resize', () => { if (!$('#view-draft').hidden) sizeCanvas(); else renderBracket(); });
+addEventListener('hashchange', route);
+
+/* ---------- Boot ---------- */
+if (!S.teams.length || (!S.locked && S.teams.length !== teamCount())) syncTeams();
+$('#roster').value = S.roster;
+wheelNames = wheelPool();
+renderMute(); renderAll(); route();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => drawWheel());
+})();
+</script>
+</body>
+</html>

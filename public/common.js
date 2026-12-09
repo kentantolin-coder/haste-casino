@@ -13,9 +13,11 @@ let clockOffset = 0;
 const prefs = {
   get sound() { return localStorage.hasteSound !== '0'; },
   get four() { return localStorage.feltFour === '1'; },
-  get felt() { return localStorage.hasteFelt || 'emerald'; }
+  get felt() { return localStorage.hasteFelt || 'emerald'; },
+  get cards() { return ['normal', 'large', 'huge'].includes(localStorage.hasteCards) ? localStorage.hasteCards : 'large'; }
 };
 document.body.dataset.felt = prefs.felt;
+document.body.dataset.cards = prefs.cards;
 
 
 // ================= sound (synthesised, no files) =================
@@ -158,7 +160,7 @@ socket.on('bubble', ({ playerId, msg }) => {
 const seatOf = id => S ? S.seats.findIndex(p => p && p.id === id) : -1;
 
 const hue = s => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
-const initials = n => n.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+const initials = n => n.split(/\s+/).filter(Boolean).map(w => [...w][0]).join('').slice(0, 2).toUpperCase();
 
 // ================= chat, log, reactions =================
 let lastChat = 0, lastLog = 0;
@@ -244,7 +246,14 @@ $('themeBtn').onclick = () => {
   showModal(`<h3>Arena style</h3><div class="themes">${Object.entries(felts).map(([k, [c, label]]) =>
     `<div class="swatch-wrap"><div class="swatch ${prefs.felt === k ? 'on' : ''}" data-k="${k}" title="${label}" style="background:radial-gradient(circle,${c},#000c)"></div><small>${label}</small></div>`).join('')}</div>
     <label style="display:flex;gap:10px;align-items:center;margin-top:18px;color:var(--text)"><input type="checkbox" id="fourColor" ${prefs.four ? 'checked' : ''} style="width:auto"> Four-colour deck (blue ♦, green ♣)</label>
+    <label style="margin-top:16px">Card size</label>
+    <div class="seg-pick" id="cardSize">${[['normal', 'Normal'], ['large', 'Large'], ['huge', 'Huge']].map(([k, l]) => `<button type="button" class="btn ${prefs.cards === k ? 'on' : ''}" data-k="${k}">${l}</button>`).join('')}</div>
     <div class="row"><button class="btn primary" onclick="closeModal()">Done</button></div>`);
+  $('cardSize').onclick = e => {
+    const b = e.target.closest('[data-k]'); if (!b) return;
+    localStorage.hasteCards = b.dataset.k; document.body.dataset.cards = b.dataset.k;
+    $('cardSize').querySelectorAll('.btn').forEach(x => x.classList.toggle('on', x === b));
+  };
   document.querySelectorAll('.swatch').forEach(s => s.onclick = () => {
     localStorage.hasteFelt = s.dataset.k; document.body.dataset.felt = s.dataset.k;
     document.querySelectorAll('.swatch').forEach(x => x.classList.toggle('on', x === s));

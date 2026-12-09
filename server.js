@@ -93,6 +93,7 @@ app.get('/quiz-img/:gid/:img', (req, res) => {
   res.send(im.buf);
 });
 app.get('/leaderboard', (req, res) => res.sendFile(path.join(__dirname, 'public', 'leaderboard.html')));
+app.get('/dota2', (req, res) => res.sendFile(path.join(__dirname, 'public', 'dota2.html')));
 app.get('/healthz', (req, res) => res.send('ok'));
 
 // Apply ranking changes once per settled round.
@@ -194,6 +195,7 @@ io.on('connection', socket => {
   }));
   socket.on('sit', ({ seat, buyIn } = {}) => run(g => g.sit(pid(), toInt(seat), buyIn)));
   socket.on('stand', () => run(g => g.stand(pid())));
+  socket.on('watch', on => run(g => (g.setWatching ? g.setWatching(pid(), on) : null)));
   socket.on('rebuy', amt => run(g => g.rebuy(pid(), amt)));
   socket.on('sitOut', val => run(g => { g.setSittingOut(pid(), val); }));
   socket.on('show', () => run(g => { if (!isBank(g)) g.showCards(pid()); }));

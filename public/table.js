@@ -98,7 +98,7 @@ function render() {
     if (!p) {
       el.className = 'seat vacant';
       pod.classList.add('hidden'); tag.classList.add('hidden');
-      sit.classList.toggle('hidden', me.seat >= 0);
+      sit.classList.toggle('hidden', me.seat >= 0 || !!me.watching);
       hole.innerHTML = ''; delete hole.dataset.hand;
       el._id = null;
       betEls[i].classList.add('gone'); betEls[i]._bet = 0;
@@ -270,6 +270,8 @@ function render() {
   }
 
   renderBanner();
+  renderGallery();
+  askPlayOrWatch();
   renderTopButtons();
   renderDock(newHand);
   renderMsgs();
@@ -318,7 +320,8 @@ function renderDock(newHand) {
   // idle message
   let idle = '';
   if (!myTurn && !canPre) {
-    if (!mine) idle = st.seats.some(s => !s) ? '👆 Pick an empty seat to join the game' : 'Table is full. You are spectating';
+    if (!mine && me.watching) idle = `👀 You're watching from the gallery.${st.seats.some(s => !s) ? ` <button class="btn primary" onclick="socket.emit('watch', false)">🪑 Take a seat</button>` : ''}`;
+    else if (!mine) idle = st.seats.some(s => !s) ? `👆 Pick an empty seat to join the game <button class="btn" onclick="socket.emit('watch', true)">👀 Just watch</button>` : 'Table is full. You are watching from the gallery';
     else if (h && h.done && mine.inHand && mine.cards.length && !mine.folded && !mine.won && h.results && !h.results.some(r => r.hand)) idle = '';
     else if (mine.sittingOut) idle = `You're sitting out. <button class="btn primary" onclick="socket.emit('sitOut', false)">I'm back</button>`;
     else if (mine.stack === 0 && !mine.inHand) idle = `You're out of chips. <button class="btn primary" onclick="$('rebuyBtn').click()">Add chips</button>`;
@@ -446,3 +449,44 @@ $('settingsBtn').onclick = () => {
 };
 
 tallMQ.addEventListener('change', () => { if (S) { P = S; render(); } });
+
+// ================= spectator gallery (corner seats) =================
+const GALLERY_CHAIRS = 8;
+function renderGallery() {
+  const st = S, me = st.me || {}, el = $('gallery');
+  const list = (st.watchers || []).slice().sort((a, b) => b.me - a.me);
+  const chairs = Math.max(GALLERY_CHAIRS, list.length + (me.watching ? 0 : 1));
+  const html = `<div class="g-head">👀 Gallery <b>${list.length}</b></div><div class="g-chairs">${
+    Array.from({ length: chairs }, (_, k) => {
+      const w = list[k];
+      if (w) return `<span class="g-chair taken${w.me ? ' me' : ''}" title="${esc(w.name)}${w.me ? ' (you)' : ''}${w.watching ? '' : ' · looking for a seat'}"><span class="g-ava" style="--h:${hue(w.name)}">${esc(initials(w.name))}</span><small>${esc(w.name)}</small></span>`;
+      const can = !me.watching;
+      return `<button type="button" class="g-chair empty" ${can ? 'data-watch="1"' : 'disabled'} title="${can ? (me.seat >= 0 ? 'Leave the table and watch from here' : 'Just watch from the gallery') : 'Empty gallery seat'}"><span class="g-ava">🪑</span><small>${can ? 'Watch' : ''}</small></button>`;
+    }).join('')}</div>${me.watching ? `<button type="button" class="btn g-play" data-play="1">🪑 Take a seat</button>` : ''}`;
+  if (el.innerHTML !== html) el.innerHTML = html;
+}
+$('gallery').onclick = e => {
+  if (e.target.closest('[data-play]')) { socket.emit('watch', false); return; }
+  if (!e.target.closest('[data-watch]')) return;
+  const mine = S.me && S.me.seat >= 0 ? S.seats[S.me.seat] : null;
+  if (mine && mine.inHand && S.hand && !S.hand.done && !mine.folded && !confirm('Leave your seat and watch? Your hand will be folded.')) return;
+  socket.emit('watch', true);
+};
+
+// First visit to a table without a seat: ask whether to play or just watch
+function askPlayOrWatch() {
+  const st = S, me = st.me || {}, key = 'hastePW:' + st.id;
+  if (askPlayOrWatch.done || me.seat >= 0 || me.watching || sessionStorage[key]) { askPlayOrWatch.done = askPlayOrWatch.done || me.seat >= 0 || me.watching; return; }
+  if (!$('modal').classList.contains('hidden')) return;
+  askPlayOrWatch.done = true;
+  const open = st.seats.filter(s => !s).length;
+  showModal(`<h3>Welcome to the table</h3>
+    <p class="note">${open ? `${open} seat${open === 1 ? '' : 's'} open.` : 'Every seat is taken right now.'} Do you want to play, or just watch?</p>
+    <div class="pw-pick">
+      <button type="button" class="pw" id="pwPlay" ${open ? '' : 'disabled'}><span>🃏</span><b>Play</b><small>Pick a seat and buy in</small></button>
+      <button type="button" class="pw" id="pwWatch"><span>👀</span><b>Just watch</b><small>Sit in the gallery. You see the table but not anyone's cards</small></button>
+    </div>`);
+  const pick = watch => { sessionStorage[key] = watch ? 'watch' : 'play'; closeModal(); if (watch) socket.emit('watch', true); };
+  $('pwPlay').onclick = () => pick(false);
+  $('pwWatch').onclick = () => pick(true);
+}

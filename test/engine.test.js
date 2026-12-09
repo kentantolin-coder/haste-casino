@@ -109,3 +109,22 @@ console.log('simulation ok (200 tables, serialised every step)');
   assert.equal(g.players[first].missedTurns, 1);
   console.log('turn timer ok');
 }
+
+// ---- watch only: observers sit in the gallery, see no hole cards, and leave the seat if they were playing ----
+{
+  const g = newGame('a', { sb: 1, bb: 2 });
+  ['a', 'b'].forEach((id, i) => { g.join(id, id); g.sit(id, i, 100); });
+  g.join('w', 'Watcher'); g.join('x', 'Lurker');
+  assert.equal(g.setWatching('w', true), null);
+  g.start(); advance(g, 1500);
+  const v = g.viewFor('w');
+  assert(v.me.watching && v.me.seat === -1);
+  assert.deepEqual(v.watchers.map(x => x.name).sort(), ['Lurker', 'Watcher']);
+  assert(v.watchers.find(x => x.name === 'Watcher').me);
+  assert(v.seats.filter(Boolean).every(p => p.cards.every(c => c === 'back')), 'observers never see hole cards');
+  g.sit('w', 4, 100);
+  assert(!g.players.w.watching, 'sitting down ends watching');
+  g.setWatching('w', true);
+  assert.equal(g.players.w.seat, -1, 'choosing to watch leaves the seat');
+  console.log('watch only ok');
+}
