@@ -120,7 +120,7 @@ function enterPhase(v, prev) {
   st.className = 'qz-stage phase-' + v.phase;
   if (v.phase === 'lobby') {
     if (v.isHost) { mountEditor(v); updateLobbySide(v); }
-    else st.innerHTML = playerLobbyHTML(v);
+    else { st.innerHTML = playerLobbyHTML(v); TeamsUI.bind(st, sendTeam); }
     return;
   }
   editorMounted = false;
@@ -137,7 +137,11 @@ function enterPhase(v, prev) {
 function updatePhase(v, prev) {
   if (v.phase === 'lobby') {
     if (v.isHost) updateLobbySide(v);
-    else { const el = $('lobbyPlayers'); if (el) el.innerHTML = playerChips(v, false); const c = $('lobbyCount'); if (c) c.textContent = v.playerCount; }
+    else {
+      const el = $('lobbyPlayers'); if (el) el.innerHTML = playerChips(v, false); const c = $('lobbyCount'); if (c) c.textContent = v.playerCount;
+      const t = $('lobbyTeams'), k = JSON.stringify(v.teams);
+      if (t && t.dataset.k !== k && !(document.activeElement && document.activeElement.matches('.tm-name'))) { t.dataset.k = k; t.innerHTML = TeamsUI.teamsHTML(v.teams); TeamsUI.bind(t, sendTeam); }
+    }
     if (prev && v.playerCount > prev.playerCount) sfx.join();
   } else if (v.phase === 'question') {
     const c = $('answeredN'); if (c) c.textContent = v.answered;
@@ -185,7 +189,14 @@ function playerLobbyHTML(v) {
     <button class="btn ghost small" id="renameBtn">✏️ Change nickname</button>
     <h3 class="qz-sub"><span id="lobbyCount">${v.playerCount}</span> players</h3>
     <div class="qz-chips" id="lobbyPlayers">${playerChips(v, false)}</div>
+    <div id="lobbyTeams">${TeamsUI.teamsHTML(v.teams)}</div>
   </div>`;
+}
+// team picker in the lobby; the host also sees the team-mode switches
+const sendTeam = (a, val) => TeamsUI.socketSend(socket)(a, val);
+function teamsLobbyHTML(v) {
+  return (v.isHost ? TeamsUI.settingsHTML(v.teams, true, { note: "A team's score is the average of its members' scores, so a big team has no edge. Needs 4+ players." }) : '')
+    + TeamsUI.teamsHTML(v.teams, { editable: !v.isHost });
 }
 document.addEventListener('click', e => {
   if (e.target.closest('#renameBtn')) {
@@ -306,8 +317,9 @@ function boardHTML(v) {
   if (me) {
     mine = `<div class="qz-mine">You're <b>${ord(me.rank)}</b> with <b>${fmt(me.score)}</b> points${me.behind ? ` · <span>${fmt(me.behind.by)} behind ${esc(me.behind.name)}</span>` : me.rank === 1 ? ' · 👑 in the lead!' : ''}</div>`;
   }
+  const teams = v.tscore ? `<div class="glass qz-tboard"><h3>🤝 Teams <small class="muted">(average score)</small></h3>${TeamsUI.boardHTML(v.teams, v.tscore, {}, false, fmt)}</div>` : '';
   return `<div class="qz-board"><h1 class="qz-board-title">Leaderboard</h1><p class="muted">After question ${v.qi + 1} of ${v.total}</p>
-    <div class="qz-brows">${rows}</div>${mine}</div>`;
+    ${teams}<div class="qz-brows">${rows}</div>${mine}</div>`;
 }
 function countUp() {
   document.querySelectorAll('.qz-brow').forEach((r, i) => r.style.animationDelay = i * 60 + 'ms');
@@ -336,7 +348,7 @@ function finalHTML(v) {
   const mine = st.find(s => s.id === myId);
   const names = winnerNames(v);
   const champScore = st[0] ? st[0].score : 0;
-  const banner = names.length
+  const banner = r.teams ? (TeamsUI.champHTML(r, 'Quiz', `${fmt(r.teams[0].score)} points average`) || `<div class="qz-champ none"><h2>No winner this time</h2></div>`) : names.length
     ? `<div class="qz-champ"><div class="crown">👑</div>
         <small>${names.length > 1 ? 'Co-champions' : 'Quiz Champion'}</small>
         <h2>${names.map(esc).join(' <i>&</i> ')}</h2>
@@ -358,7 +370,7 @@ function finalHTML(v) {
     const b = badges[myId];
     const won = r.winners.includes(myId);
     me = `<div class="qz-mine big ${won ? 'won' : ''}">
-      ${won ? `<div class="qz-youwon">🏆 You won${r.winners.length > 1 ? ' (shared)' : ''}!</div>` : `You finished <b>${ord(mine.place)}</b> of ${st.length}`}
+      ${won ? `<div class="qz-youwon">🏆 You won${r.teams ? ' with your team' : r.winners.length > 1 ? ' (shared)' : ''}!</div>` : r.teams ? `Your team finished <b>${ord(mine.place)}</b> of ${r.teams.length}` : `You finished <b>${ord(mine.place)}</b> of ${st.length}`}
       <div class="qz-mine-sub">${mine.correct}/${r.played} correct · ${fmt(mine.score)} pts${b ? ` · ${titleChip(b)}` : ''}</div>
       ${b && b.promoted ? `<div class="qz-promo">⬆ New title unlocked: <b>${esc(b.promoted)}</b></div>` : ''}
       ${b && v.counted && b.nextTitle ? `<div class="muted small">${b.winsToNext} more win${b.winsToNext === 1 ? '' : 's'} to become ${esc(b.nextTitle)}</div>` : ''}
@@ -372,7 +384,7 @@ function finalHTML(v) {
     <h1 class="qz-board-title">${esc(r.title)}</h1>
     <p class="muted">Final results${r.played < r.total ? ` · ended after ${r.played} of ${r.total} questions` : ''}</p>
     ${banner}
-    <div class="qz-podium">${podium}</div>
+    ${r.teams ? TeamsUI.resultsHTML(r, myId, x => fmt(x) + ' avg') : `<div class="qz-podium">${podium}</div>`}
     ${awards}
     ${me}
     ${v.isHost ? '<p class="qz-err" id="finalProblem"></p>' : ''}
@@ -526,6 +538,7 @@ function mountEditor(v) {
       <div class="qz-invite"><input readonly value="${esc(inviteLink())}" id="inviteIn"><button class="btn" id="inviteCopy">Copy</button></div>
       <div class="qz-pcount"><b id="sideCount">0</b> / ${v.maxPlayers} joined</div>
       <div class="qz-chips" id="sidePlayers"></div>
+      <div id="sideTeams"></div>
       <label class="qz-toggle"><input type="checkbox" id="autoIn" ${Q.auto ? 'checked' : ''}><span></span> Auto-advance after each question</label>
       <p class="qz-err" id="problem"></p>
       <button class="btn primary wide shine" id="startBtn">⚡ Start quiz</button>
@@ -550,6 +563,8 @@ function updateLobbySide(v) {
   if (!editorMounted) return;
   $('sideCount').textContent = v.playerCount;
   $('sidePlayers').innerHTML = playerChips(v, true);
+  const t = $('sideTeams'), k = JSON.stringify(v.teams);
+  if (t.dataset.k !== k) { t.dataset.k = k; t.innerHTML = teamsLobbyHTML(v); TeamsUI.bind(t, sendTeam); }
   $('problem').textContent = pendingSave ? '' : (v.edit?.problem || (v.playerCount ? '' : 'Waiting for players to join…'));
   $('startBtn').disabled = !!(v.edit?.problem) && !pendingSave;
 }

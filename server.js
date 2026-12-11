@@ -130,6 +130,19 @@ function rank(g) {
   rankings.apply(g.id, g.type || 'holdem', g.settled);
 }
 
+// Sketch Clash: a drawing goes to everyone, or in team mode only to the artist's team (and anyone not on a team).
+function skSend(g, from, ev, data, skip) {
+  if (!g.teamPlay) { if (skip) io.sockets.sockets.get(skip)?.to(g.id).emit(ev, data); else io.to(g.id).emit(ev, data); return; }
+  const room = io.sockets.adapter.rooms.get(g.id);
+  if (!room) return;
+  const team = g.teams.of[from], first = g.teams.list[0] && g.teams.list[0].i;
+  for (const sid of room) {
+    if (sid === skip) continue;
+    const sock = io.sockets.sockets.get(sid), t = sock && g.teams.of[sock.data.playerId];
+    if (sock && (t ?? first) === team) sock.emit(ev, data);
+  }
+}
+
 function broadcast(g) {
   rank(g);
   lastActivity.set(g.id, Date.now());
@@ -320,11 +333,11 @@ io.on('connection', socket => {
     drawBudget = Math.max(0, drawBudget - (Date.now() - drawAt) * 0.06); drawAt = Date.now();
     if (++drawBudget > 120) return;
     const out = game.draw(pid(), op);
-    if (out) socket.to(game.id).emit('sk:op', { turn: game.turn, i: game.ops.length - 1, op: out });
+    if (out) skSend(game, pid(), 'sk:op', { turn: game.turn, i: game.opsFor(pid()).length - 1, op: out }, socket.id);
   });
-  socket.on('sk:undo', () => { if (game && isSketch(game) && game.undo(pid())) io.to(game.id).emit('sk:ops', { turn: game.turn, ops: game.ops }); });
-  socket.on('sk:clear', () => { if (game && isSketch(game) && game.clear(pid())) io.to(game.id).emit('sk:ops', { turn: game.turn, ops: [] }); });
-  socket.on('sk:sync', () => { if (game && isSketch(game)) socket.emit('sk:ops', { turn: game.turn, ops: game.ops }); });
+  socket.on('sk:undo', () => { if (game && isSketch(game) && game.undo(pid())) skSend(game, pid(), 'sk:ops', { turn: game.turn, ops: game.opsFor(pid()) }); });
+  socket.on('sk:clear', () => { if (game && isSketch(game) && game.clear(pid())) skSend(game, pid(), 'sk:ops', { turn: game.turn, ops: [] }); });
+  socket.on('sk:sync', () => { if (game && isSketch(game)) socket.emit('sk:ops', { turn: game.turn, ops: game.opsFor(pid()) }); });
 
   // quiz battle
   socket.on('quiz:answer', a => run(g => (isQuiz(g) ? g.answer(pid(), a) : null)));
@@ -355,6 +368,10 @@ io.on('connection', socket => {
   });
 
   // ----- host controls -----
+  // team modes of existing games (duos, trios, squads)
+  socket.on('tm:tset', st => run(host(g => (g.teams && g.setTeams && st && typeof st === 'object' ? g.setTeams(st) : null))));
+  socket.on('tm:tpick', i => run(g => (g.teams && g.teamPick ? g.teamPick(pid(), i) : null)));
+  socket.on('tm:tname', n => run(g => (g.teams && g.teamRename ? g.teamRename(pid(), n) : null)));
   socket.on('host:start', () => run(host(g => g.start())));
   socket.on('host:pause', () => run(host(g => { if (g.pause) g.pause(); })));
   socket.on('host:settings', (o = {}) => run(host(g => {

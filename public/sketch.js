@@ -16,7 +16,7 @@ const sfx = {
 // ---------- state ----------
 function onState(v, prev) {
   S = v;
-  $('skTurn').textContent = v.totalTurns && v.phase !== 'lobby' ? `Drawing ${v.turn}/${v.totalTurns}` : 'Lobby';
+  $('skTurn').textContent = v.totalTurns && v.phase !== 'lobby' ? `${v.tscore ? 'Round' : 'Drawing'} ${v.turn}/${v.totalTurns}` : 'Lobby';
   const key = v.phase === 'lobby' ? 'lobby' : v.phase === 'final' ? 'final' : 'room';
   if (key !== stageKey) { stageKey = key; render(); }
   if (key === 'room') {
@@ -24,10 +24,11 @@ function onState(v, prev) {
     const iDraw = v.drawer === v.me.id;
     if (v.opsN && (iDraw ? ops.length === 0 : v.opsN > ops.length)) sync();
     updateRoom(v, prev);
-  } else if (key === 'lobby') updateLobby(v);
+  } else updateLobby(v); // lobby and the final screen's settings
   if (prev && prev.phase !== 'final' && v.phase === 'final') {
-    const st = v.result.standings, w = st.filter(s => s.place === 1);
-    Party.announce({ small: 'Sketch Clash champion', name: v.result.winners.length ? w.map(s => s.name).join(' & ') : '', sub: v.result.winners.length ? `${st[0].score} points` : '', mine: v.result.winners.includes(v.me.id) });
+    const st = v.result.standings, w = st.filter(s => s.place === 1), tw = v.result.teams && v.result.teams.filter(t => t.place === 1);
+    if (tw && v.result.winners.length) Party.announce({ small: 'Sketch Clash champions', name: tw.map(t => `${t.emoji} ${t.name}`).join(' & '), sub: w.map(s => s.name).join(', '), mine: v.result.winners.includes(v.me.id) });
+    else Party.announce({ small: 'Sketch Clash champion', name: v.result.winners.length ? w.map(s => s.name).join(' & ') : '', sub: v.result.winners.length ? `${st[0].score} points` : '', mine: v.result.winners.includes(v.me.id) });
   }
   // sounds for the turn
   if (prev && key === 'room') {
@@ -162,15 +163,16 @@ function refreshTools() { const t = $('skTools'); t.innerHTML = toolsHTML(S); bi
 function updateRoom(v, prev) {
   const iDraw = v.drawer === v.me.id, drawerP = v.players.find(p => p.id === v.drawer);
   // players
-  $('skPlayers').innerHTML = [...v.players].sort((a, b) => b.score - a.score).map((p, i) => `<div class="sk-p ${p.id === v.me.id ? 'me' : ''} ${p.guessed ? 'got' : ''} ${p.drawing ? 'drawing' : ''} ${p.connected ? '' : 'off'}">
-      <span class="rk">#${i + 1}</span>${avatar(p)}<b>${esc(p.name)}</b><span class="sc">${p.score}</span>${p.drawing ? '<i class="sk-tag">✏️</i>' : p.guessed ? '<i class="sk-tag">✓</i>' : ''}
+  const myTeam = v.teams && v.teams.list && v.teams.list.find(t => t.i === v.teams.mine);
+  $('skPlayers').innerHTML = (v.tscore ? `<div class="sk-tboard">${TeamsUI.boardHTML(v.teams, v.tscore)}</div>` : '') + [...v.players].sort((a, b) => b.score - a.score).map((p, i) => `<div class="sk-p ${p.id === v.me.id ? 'me' : ''} ${p.guessed ? 'got' : ''} ${p.drawing ? 'drawing' : ''} ${p.connected ? '' : 'off'}">
+      <span class="rk">#${i + 1}</span>${avatar(p)}<b>${TeamsUI.tagHTML(v.teams, p.id)}${esc(p.name)}</b><span class="sc">${p.score}</span>${p.drawing ? '<i class="sk-tag">✏️</i>' : p.guessed ? '<i class="sk-tag">✓</i>' : ''}
       ${v.isHost && p.id !== v.me.id ? `<button class="x" data-kick="${esc(p.id)}" title="Remove">×</button>` : ''}</div>`).join('');
   // word bar
   const w = $('skWord');
   if (v.phase === 'draw') w.innerHTML = v.word ? `<span class="known">${esc(v.word)}</span>${iDraw ? '<small>draw this!</small>' : '<small>you got it!</small>'}` : `<span class="hint">${[...v.hint].map(c => c === ' ' ? '<i class="gap"></i>' : `<i>${c === '_' ? '' : esc(c)}</i>`).join('')}</span><small>${v.hint.replace(/[^_a-z0-9]/gi, '').length} letters</small>`;
   else if (v.phase === 'choose') w.innerHTML = `<small>${iDraw ? 'Pick a word to draw' : `${esc(drawerP?.name || '')} is choosing…`}</small>`;
   else if (v.phase === 'reveal' && v.last) w.innerHTML = `<span class="known">${esc(v.last.word)}</span><small>the word was</small>`;
-  $('skInfo').innerHTML = drawerP ? `${avatar(drawerP)}<span>${iDraw ? 'You are drawing' : `<b>${esc(drawerP.name)}</b> is drawing`}</span>` : '';
+  $('skInfo').innerHTML = drawerP ? `${avatar(drawerP)}<span>${iDraw ? (myTeam ? `You are drawing for ${esc(myTeam.name)}` : 'You are drawing') : `<b>${esc(drawerP.name)}</b> is drawing${myTeam ? ' for your team' : ''}`}</span>` : '';
   // overlay
   const ov = $('skOverlay');
   if (v.phase === 'choose') {
@@ -181,7 +183,8 @@ function updateRoom(v, prev) {
   } else if (v.phase === 'reveal' && v.last) {
     ov.classList.remove('hidden');
     const got = v.players.filter(p => v.last.guessed.includes(p.id));
-    ov.innerHTML = `<div class="sk-choose reveal"><small>The word was</small><h2>${esc(v.last.word)}</h2>
+    const teamLine = v.last.teams && v.teams.list ? `<div class="sk-treveal">${v.last.teams.map(lt => { const t = v.teams.list.find(x => x.i === lt.i); const d = v.players.find(p => p.id === lt.drawer); return t ? `<div style="--tc:${t.color}"><b>${t.emoji} ${esc(t.name)}</b><small>${d ? esc(d.name) + ' drew' : 'no artist'} · ${lt.guessed}/${lt.of} got it</small></div>` : ''; }).join('')}</div>` : '';
+    ov.innerHTML = `<div class="sk-choose reveal"><small>The word was</small><h2>${esc(v.last.word)}</h2>${teamLine}
       <p>${got.length ? `${got.length} player${got.length === 1 ? '' : 's'} got it: ${got.slice(0, 8).map(p => esc(p.name)).join(', ')}${got.length > 8 ? '…' : ''}` : 'Nobody got it!'}</p>
       <small>${v.turn < v.totalTurns ? 'Next drawing coming up…' : 'Final scores coming up…'}</small></div>`;
   } else ov.classList.add('hidden');
@@ -205,7 +208,7 @@ function updateRoom(v, prev) {
   while (box.children.length > 120) box.firstChild.remove();
   if (fresh.length && (atBottom || fresh.some(m => m.from === v.me.id))) box.scrollTop = box.scrollHeight;
   const inp = $('skInput');
-  inp.placeholder = iDraw && v.phase === 'draw' ? "Chat (you can't type the word)" : v.word && !iDraw ? 'Chat with players who got it' : 'Type your guess…';
+  inp.placeholder = iDraw && v.phase === 'draw' ? (myTeam ? "Talk to your team (you can't type the word)" : "Chat (you can't type the word)") : v.word && !iDraw ? (myTeam ? 'Chat with your team' : 'Chat with players who got it') : myTeam ? 'Guess (only your team sees it)…' : 'Type your guess…';
 }
 
 // ---------- lobby / final ----------
@@ -241,11 +244,18 @@ function lobbyHTML(v) {
       <div class="qz-pcount"><b id="skN">${v.players.length}</b> / ${v.settings.maxPlayers} players</div>
       <div class="qz-chips" id="skChips">${chipsHTML(v)}</div>
       ${settingsHTML(v)}
+      <div id="skTeams">${teamsLobbyHTML(v)}</div>
       ${v.isHost ? `<button class="btn primary wide shine" id="startBtn" ${v.players.filter(p => p.connected).length < 2 ? 'disabled' : ''}>🎨 Start the game</button>
         ${v.players.length < 2 ? '<p class="muted small">You need at least 2 players. Send the invite link!</p>' : ''}` : '<p class="muted">Waiting for the host to start…</p>'}
     </div></div>`;
 }
+function teamsLobbyHTML(v) {
+  return TeamsUI.settingsHTML(v.teams, v.isHost, { note: "Every team has its own artist and canvas. All teams draw the same word and only your own team sees your guesses. A team's score is its members' average. Needs 4+ players." })
+    + TeamsUI.teamsHTML(v.teams);
+}
 function updateLobby(v) {
+  const tm = $('skTeams'), k = JSON.stringify(v.teams);
+  if (tm && tm.dataset.k !== k && !(document.activeElement && document.activeElement.matches('.tm-name'))) { tm.dataset.k = k; tm.innerHTML = teamsLobbyHTML(v); TeamsUI.bind(tm, TeamsUI.socketSend(Party.socket)); }
   const c = $('skChips'); if (c) c.innerHTML = chipsHTML(v);
   const n = $('skN'); if (n) n.textContent = v.players.length;
   const st = $('skSet'), ta = $('skCustom');
@@ -254,6 +264,7 @@ function updateLobby(v) {
 }
 function bindLobby() {
   const st = $('stage');
+  TeamsUI.bind(st, TeamsUI.socketSend(Party.socket));
   st.querySelectorAll('[data-set]').forEach(b => b.onclick = () => Party.emit('sk:settings', { [b.dataset.set]: b.dataset.val }));
   const ta = $('skCustom'); if (ta) ta.onchange = () => Party.emit('sk:settings', { custom: ta.value });
   if ($('startBtn')) $('startBtn').onclick = () => { if (ta) Party.emit('sk:settings', { custom: ta.value }); Party.emit('host:start'); };
@@ -276,15 +287,15 @@ function demo() {
 }
 function finalHTML(v) {
   const r = v.result, st = r.standings, badges = v.badges || {}, mine = st.find(s => s.id === v.me.id), b = mine && badges[mine.id], won = r.winners.includes(v.me.id);
-  const champ = r.winners.length ? `<div class="qz-champ"><div class="crown">👑</div><small>Sketch Clash champion</small><h2>${esc(st.filter(s => s.place === 1).map(s => s.name).join(' & '))}</h2><span>${st[0].score} points</span></div>` : '<div class="qz-champ none"><h2>No winner this time</h2></div>';
+  const champ = r.teams ? (TeamsUI.champHTML(r, 'Sketch Clash', `${r.teams[0].score} pts average`) || '<div class="qz-champ none"><h2>No winner this time</h2></div>') : r.winners.length ? `<div class="qz-champ"><div class="crown">👑</div><small>Sketch Clash champion</small><h2>${esc(st.filter(s => s.place === 1).map(s => s.name).join(' & '))}</h2><span>${st[0].score} points</span></div>` : '<div class="qz-champ none"><h2>No winner this time</h2></div>';
   return `<div class="qz-final">
     ${champ}
-    ${Party.podiumHTML(st.slice(0, 3), x => `${x.score} pts`)}
-    ${mine ? `<div class="qz-mine big ${won ? 'won' : ''}">${won ? '<div class="qz-youwon">🏆 You won Sketch Clash!</div>' : `You finished <b>${ord(mine.place)}</b> of ${st.length}`}
+    ${r.teams ? TeamsUI.resultsHTML(r, v.me.id, x => `${x} pts avg`) : Party.podiumHTML(st.slice(0, 3), x => `${x.score} pts`)}
+    ${mine ? `<div class="qz-mine big ${won ? 'won' : ''}">${won ? `<div class="qz-youwon">🏆 ${r.teams ? 'Your team won' : 'You won'} Sketch Clash!</div>` : r.teams ? `Your team finished <b>${ord(mine.place)}</b> of ${r.teams.length}` : `You finished <b>${ord(mine.place)}</b> of ${st.length}`}
       <div class="qz-mine-sub">${mine.score} points${b ? ' · ' + titleChip(b) : ''}</div>
       ${b && b.promoted ? `<div class="qz-promo">⬆ New title unlocked: <b>${esc(b.promoted)}</b></div>` : ''}</div>` : ''}
     <div class="rc-again">${v.isHost ? '<button class="btn primary shine" id="startBtn">🎨 Play again</button>' : '<p class="muted">Waiting for the host to start a new game…</p>'}</div>
-    ${v.isHost ? `<div class="glass rc-host-set">${settingsHTML(v)}</div>` : ''}
+    ${v.isHost ? `<div class="glass rc-host-set">${settingsHTML(v)}<div id="skTeams">${teamsLobbyHTML(v)}</div></div>` : v.teams && v.teams.on && v.teams.mode === 'pick' ? `<div class="glass rc-host-set"><div id="skTeams">${teamsLobbyHTML(v)}</div></div>` : ''}
     <div class="glass qz-results"><h3>Final scores</h3><table class="qz-table"><thead><tr><th>#</th><th>Player</th><th>Points</th></tr></thead><tbody>
       ${st.map(x => `<tr class="${x.id === v.me.id ? 'me' : ''}"><td>${x.place <= 3 && x.score > 0 ? MEDAL[x.place - 1] : x.place}</td><td>${avatar(x)} <b>${esc(x.name)}</b> ${titleChip(badges[x.id])}</td><td>${x.score}</td></tr>`).join('')}
       </tbody></table>

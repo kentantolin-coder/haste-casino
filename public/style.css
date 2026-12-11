@@ -1706,3 +1706,13 @@ body[data-cards="huge"] { --cs: 1.2; }
 .tm-car { position: absolute; top: 50%; left: calc(116px + var(--p) * (100% - 172px)); transform: translateY(-50%) scaleX(-1); font-size: 24px; transition: left 1.2s cubic-bezier(.3,.8,.3,1); filter: drop-shadow(0 0 6px var(--tc)); }
 .tm-flag { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); font-size: 18px; }
 .tm-mv { position: absolute; right: 34px; top: 50%; transform: translateY(-50%); font-weight: 900; color: #6fe3a1; animation: qzPop .4s both; }
+.tm-set { display: grid; gap: 8px; margin-top: 6px; }
+.tm-set h3 { margin: 6px 0 0; }
+.qz-tboard { max-width: 640px; margin: 0 auto 14px; padding: 12px 16px; text-align: left; }
+.qz-tboard h3 { margin: 0 0 8px; }
+#sideTeams, #lobbyTeams { margin-top: 10px; text-align: left; }
+.sk-tboard { margin-bottom: 10px; }
+.sk-tboard .tm-row { padding: 6px 8px; }
+.sk-treveal { display: grid; gap: 6px; margin: 8px 0; text-align: left; }
+.sk-treveal > div { display: flex; flex-direction: column; padding: 6px 10px; border-radius: 10px; border-left: 4px solid var(--tc); background: #ffffff0d; }
+.sk-treveal small { color: var(--muted); }

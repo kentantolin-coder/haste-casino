@@ -142,3 +142,126 @@ const finishOK = (g, label) => {
   assert.ok(g.result.winners.every(w => a.members.includes(w)));
   console.log('triviarace ok');
 }
+
+// ---------------------------------------------------------------- team modes of existing games
+{
+  // Quiz Battle teams: the team score is the members' average, every member of the best team wins
+  const { QuizGame } = require('../lib/quiz');
+  const q = new QuizGame('q1', 'host');
+  for (let i = 0; i < 5; i++) q.join('p' + i, 'P' + i);
+  q.save({ questions: [{ type: 'choice', text: 'a?', options: ['x', 'y'], correct: [0], time: 20, points: 1 }] });
+  assert.ok(q.teamPick('p0', 0) === null, 'picking is harmless while team mode is off');
+  assert.strictEqual(q.setTeams({ on: true, size: 2, mode: 'pick' }), null);
+  assert.strictEqual(q.teamPick('p0', 0), null); assert.strictEqual(q.teamPick('p1', 0), null);
+  assert.ok(q.teamPick('p2', 0), 'a full duo is refused');
+  assert.strictEqual(q.start(), null);
+  assert.ok(q.setTeams({ size: 3 }), 'no team changes mid-game');
+  const mine = q.teams.team('p0').members;
+  assert.ok(mine.includes('p1'), 'picked teammates stay together');
+  q.next(); for (let i = 0; i < 5; i++) q.answer('p' + i, { choice: i < 2 ? 0 : 1 }); q.next();
+  assert.strictEqual(q.phase, 'final');
+  assert.deepStrictEqual(q.result.winners.sort(), [...mine].sort());
+  assert.ok(q.result.standings.every(s => s.place === (mine.includes(s.id) ? 1 : 2)));
+  const v = q.viewFor('p0');
+  assert.strictEqual(v.result.teams[0].members.length, mine.length); assert.ok(v.teams.on);
+  const few = new QuizGame('q2', 'host'); for (let i = 0; i < 3; i++) few.join('p' + i, 'P' + i);
+  few.save({ questions: [{ type: 'choice', text: 'a?', options: ['x', 'y'], correct: [0], time: 20, points: 1 }] });
+  few.setTeams({ on: true }); assert.ok(few.start(), 'teams need 4 players');
+  console.log('quiz teams ok');
+}
+{
+  // Hero Dash Relay: one runner per team each leg, the team's times add up, lowest total wins
+  const { RaceTable } = require('../lib/race');
+  const r = new RaceTable('r1', 'p0');
+  let t = 1000; r.clock = () => t;
+  for (let i = 0; i < 6; i++) r.join('p' + i, 'P' + i);
+  r.setTeams({ on: true, size: 3 });
+  assert.strictEqual(r.start(), null);
+  assert.strictEqual(r.series.rounds, 3, 'a leg per teammate');
+  const ran = new Set();
+  for (let leg = 1; leg <= 3; leg++) {
+    if (leg > 1) { t = r.nextAt + 1; r.tick(); }
+    t = r.startAt + 1; r.tick();
+    const runners = Object.values(r.players).filter(p => p.racing);
+    assert.strictEqual(runners.length, 2, 'one runner per team');
+    runners.forEach(p => ran.add(p.id));
+    const fast = runners.find(p => r.teams.of[p.id] === 0);
+    fast.finish = 20000; r.order.push(fast.id);
+    t += 999999; r.tick();
+  }
+  assert.strictEqual(ran.size, 6, 'everyone ran a leg');
+  assert.ok(r.series.done && r.result.relay);
+  assert.deepStrictEqual(r.result.winners.sort(), r.teams.list.find(x => x.i === 0).members.sort());
+  assert.ok(r.result.teams[0].score < r.result.teams[1].score, 'lowest total first');
+  const v = r.viewFor('p1');
+  assert.strictEqual(v.relay.legs, 3); assert.ok(v.result.teams);
+  console.log('race relay ok');
+}
+{
+  // Party Royale Squads: a squad goes through if any member does; the last squad standing wins
+  const { RoyaleGame } = require('../lib/royale');
+  let t = 1e6;
+  const g = new RoyaleGame('r1', 'p0'); g.clock = () => t;
+  g.join('p0', 'P0'); g.addBots(7);
+  g.setTeams({ on: true, size: 2 });
+  assert.strictEqual(g.start(), null);
+  assert.strictEqual(g.teams.list.length, 4);
+  const human = g.players.p0;
+  for (let i = 0; i < 40000 && g.phase !== 'final'; i++) {
+    if (g.isActive(human)) g.move('p0', [human.x, human.y, 0, 0]);
+    // after each knockout round no squad is split: either the whole squad is still alive or none of it
+    if (g.phase === 'results' && g.round.mode !== 'arena') for (const tm of g.teams.list) {
+      const alive = tm.members.filter(id => g.players[id] && g.players[id].alive && g.players[id].connected);
+      assert.ok(alive.length === 0 || alive.length === tm.members.filter(id => g.players[id] && g.players[id].connected).length, 'squads go through together');
+    }
+    t += 100; g.tick();
+  }
+  assert.strictEqual(g.phase, 'final');
+  const champ = g.result.teams.filter(x => x.place === 1);
+  assert.strictEqual(champ.length, 1);
+  assert.deepStrictEqual(g.result.winners.sort(), champ[0].members.sort());
+  assert.strictEqual(g.result.standings.length, 8);
+  // points mode: a squad's score is the average of its members'
+  const g2 = new RoyaleGame('r2', 'p0', { win: 'points' }); g2.clock = () => t;
+  g2.join('p0', 'P0'); g2.addBots(5); g2.setSettings({ modes: ['tiles'] }); g2.setTeams({ on: true, size: 3 });
+  assert.strictEqual(g2.start(), null);
+  for (let i = 0; i < 40000 && g2.phase !== 'final'; i++) { t += 100; g2.tick(); }
+  assert.strictEqual(g2.phase, 'final');
+  assert.strictEqual(g2.result.teams.length, 2);
+  console.log('royale squads ok', champ[0].name);
+}
+{
+  // Sketch Clash Teams: every team draws the same word on its own canvas; only teammates' guesses count
+  const { SketchGame, PALETTE, SIZES } = require('../lib/sketch');
+  let t = 1e6;
+  const g = new SketchGame('s1', 'p0'); g.clock = () => t;
+  for (let i = 0; i < 6; i++) g.join('p' + i, 'P' + i);
+  g.setSettings({ turns: 'all' });
+  g.setTeams({ on: true, size: 3 });
+  assert.strictEqual(g.start(), null);
+  assert.strictEqual(g.phase, 'draw', 'the word is picked for everyone');
+  assert.strictEqual(g.totalTurns, 3);
+  const [A, B] = g.teams.list, dA = g.tdraw[A.i], dB = g.tdraw[B.i];
+  assert.ok(dA && dB && A.members.includes(dA) && B.members.includes(dB));
+  // each artist draws on their own team's canvas
+  assert.ok(g.draw(dA, { t: 's', g: 1, c: PALETTE[0], w: SIZES[0], p: [1, 2, 3, 4] }));
+  assert.strictEqual(g.opsFor(dA).length, 1); assert.strictEqual(g.opsFor(dB).length, 0);
+  assert.strictEqual(g.opsFor(A.members.find(x => x !== dA)).length, 1, 'teammates see it');
+  const gA = A.members.find(x => x !== dA), gB = B.members.find(x => x !== dB);
+  // a wrong guess is only seen by your own team
+  g.guess(gA, 'not it');
+  const seen = id => g.viewFor(id).msgs.some(m => m.text === 'not it');
+  assert.ok(seen(dA) && !seen(dB) && !seen(gB));
+  // the views: my team's artist, the word only for artists
+  assert.strictEqual(g.viewFor(gA).drawer, g.pub(dA)); assert.strictEqual(g.viewFor(gB).drawer, g.pub(dB));
+  assert.ok(g.viewFor(dB).word && !g.viewFor(gB).word);
+  for (const id of g.guessers().map(p => p.id)) g.guess(id, g.word);
+  assert.strictEqual(g.phase, 'reveal', 'everyone guessed');
+  assert.ok(g.players[dA].score > 0 && g.players[dB].score > 0, 'artists score for their team');
+  for (let k = 0; k < 10 && g.phase !== 'final'; k++) { t += 200000; g.tick(); }
+  assert.strictEqual(g.phase, 'final');
+  assert.ok(g.result.teams.length === 2 && g.result.standings.length === 6);
+  const drew = Object.values(g.players).map(p => p.drew).sort();
+  assert.deepStrictEqual(drew, [1, 1, 1, 1, 1, 1], 'everyone draws once');
+  console.log('sketch teams ok');
+}

@@ -117,7 +117,7 @@ function connect(name) {
 function onState(v) {
   const prev = S; S = v;
   const se = v.series, pl = v.track && v.places[v.track.place];
-  $('rcRace').textContent = se ? `Race ${se.race}/${se.rounds}${pl && v.phase !== 'lobby' ? ' · ' + pl.icon + ' ' + pl.name : ''}` : '';
+  $('rcRace').textContent = se ? `${v.relay ? 'Relay leg' : 'Race'} ${se.race}/${se.rounds}${pl && v.phase !== 'lobby' ? ' · ' + pl.icon + ' ' + pl.name : ''}` : '';
   $('rcCount').textContent = `⚔️ ${v.players.length}/${v.settings.maxPlayers}`;
   if (!v.me) { showJoin({ count: v.players.length, max: v.settings.maxPlayers, phase: v.phase }, joinError); return; }
   const key = `${v.phase}|${v.round}`;
@@ -144,7 +144,7 @@ function enterPhase(v, prev) {
   if (v.phase === 'countdown') {
     resetMe(v); others.clear(); anims.clear();
     const pl = v.places[v.track.place];
-    setTimeout(() => flash(`${pl.icon} ${pl.name} · ${v.courses[v.series.course].name} · Race ${v.series.race}/${v.series.rounds}`), 50);
+    setTimeout(() => flash(`${pl.icon} ${pl.name} · ${v.courses[v.series.course].name} · ${v.relay ? 'Relay leg' : 'Race'} ${v.series.race}/${v.series.rounds}`), 50);
   }
   if (v.phase === 'race' && (!prev || prev.phase !== 'countdown') && !me.started) resetMe(v);
   if (v.phase === 'results' && prev && prev.phase === 'race') announce(v);
@@ -753,7 +753,7 @@ document.addEventListener('gesturestart', e => e.preventDefault());
 function renderPanel(v) {
   const panel = $('panel');
   if (v.phase === 'countdown' || v.phase === 'race') {
-    panel.innerHTML = v.me.racing ? '' : `<div class="qz-card qz-center rc-wait"><h2>Race in progress</h2><p class="muted">You'll be on the starting line for the next race. Enjoy the show!</p></div>`;
+    panel.innerHTML = v.me.racing ? '' : v.relay ? relayWaitHTML(v) : `<div class="qz-card qz-center rc-wait"><h2>Race in progress</h2><p class="muted">You'll be on the starting line for the next race. Enjoy the show!</p></div>`;
     delete $('banner').dataset.done;
     return;
   }
@@ -766,7 +766,9 @@ function updatePanel(v) {
   const el = $('rcPlayers'); if (el) el.innerHTML = playersHTML(v);
   const c = $('rcN'); if (c) c.textContent = v.players.length;
   for (const [id, fn] of [['rcHeroes', heroesHTML], ['rcSettings', settingsHTML]]) { const e = $(id); if (e) e.outerHTML = fn(v); }
-  const sb = $('startBtn'); if (sb && v.phase === 'lobby') sb.textContent = `⚔️ Start ${v.settings.rounds > 1 ? `series (${v.settings.rounds} races)` : 'race'}`;
+  const tm = $('rcTeams'), k = JSON.stringify(v.teams);
+  if (tm && tm.dataset.k !== k && !(document.activeElement && document.activeElement.matches('.tm-name'))) { tm.dataset.k = k; tm.innerHTML = teamsLobbyHTML(v); }
+  const sb = $('startBtn'); if (sb && v.phase === 'lobby') sb.textContent = startLabel(v);
   bindPanel();
 }
 function playersHTML(v) {
@@ -786,8 +788,8 @@ function settingsHTML(v) {
     <h3>Course</h3>${seg('course', Object.entries(v.courses).map(([k, c]) => [k, `${c.name}<small>${COURSE_HINT[k]}</small>`]))}
     <h3>Place</h3><div class="rc-places">${[...Object.entries(v.places), ['mix', { icon: '🎲', name: 'Mix', blurb: 'A different place every race' }]].map(([k, pl]) =>
       `<button data-set="place" data-val="${k}" class="rc-place-card pl-${k} ${st.place === k ? 'on' : ''}" ${locked ? 'disabled' : ''} title="${esc(pl.blurb)}"><span>${pl.icon}</span><b>${esc(pl.name)}</b></button>`).join('')}</div>
-    <h3>Races in the series</h3>${seg('rounds', [1, 2, 3, 4, 5].map(n => [n, String(n)]))}
-    <p class="muted small">${st.rounds === 1 ? 'One race, fastest wins.' : `Points every race (1st 12, 2nd 10, 3rd 8…). Most points after ${st.rounds} races is the champion.`}</p>
+    ${v.teams && v.teams.on ? '' : `<h3>Races in the series</h3>${seg('rounds', [1, 2, 3, 4, 5].map(n => [n, String(n)]))}`}
+    <p class="muted small">${v.teams && v.teams.on ? 'Relay: one race per leg, a different teammate runs each leg.' : st.rounds === 1 ? 'One race, fastest wins.' : `Points every race (1st 12, 2nd 10, 3rd 8…). Most points after ${st.rounds} races is the champion.`}</p>
     ${locked && v.isHost ? '<p class="muted small">You can change these when the series ends.</p>' : ''}${!v.isHost ? '<p class="muted small">The host picks these.</p>' : ''}
   </div>`;
 }
@@ -809,7 +811,8 @@ function lobbyHTML(v) {
       <div class="qz-pcount"><b id="rcN">${v.players.length}</b> / ${v.settings.maxPlayers} heroes</div>
       <div class="qz-chips" id="rcPlayers">${playersHTML(v)}</div>
       ${settingsHTML(v)}
-      ${v.isHost ? `<button class="btn primary wide shine" id="startBtn">⚔️ Start ${v.settings.rounds > 1 ? `series (${v.settings.rounds} races)` : 'race'}</button>` : '<p class="muted">Waiting for the host to start…</p>'}
+      <div id="rcTeams">${teamsLobbyHTML(v)}</div>
+      ${v.isHost ? `<button class="btn primary wide shine" id="startBtn">${startLabel(v)}</button>` : '<p class="muted">Waiting for the host to start…</p>'}
     </div></div>`;
 }
 const MEDAL = ['🥇', '🥈', '🥉'];
@@ -832,8 +835,56 @@ function seriesTable(v, rows, badges = {}) {
       <td class="place">${x.place <= 3 && x.points > 0 ? MEDAL[x.place - 1] : x.place}</td><td>${PT(x.hero, x.color)} <b>${esc(x.name)}</b> ${titleChip(badges[x.id])}</td>
       <td><b>${x.points}</b></td><td>${x.wins}</td><td>${x.time != null ? secs(x.time) : '–'}</td></tr>`).join('')}</tbody></table>`;
 }
+// ---------- relay (team mode) ----------
+const startLabel = v => v.teams && v.teams.on ? '🏃 Start the relay' : `⚔️ Start ${v.settings.rounds > 1 ? `series (${v.settings.rounds} races)` : 'race'}`;
+function teamsLobbyHTML(v) {
+  return TeamsUI.settingsHTML(v.teams, v.isHost && (!v.series || v.series.done || v.phase === 'lobby'), { label: 'Relay', note: "Each teammate runs one leg. The team's leg times add up and the lowest total wins. A runner who doesn't finish gets the slowest time + 10s. Needs 4+ players." })
+    + TeamsUI.teamsHTML(v.teams && v.teams.on && v.phase !== 'lobby' && v.series && !v.series.done ? { ...v.teams, list: undefined, slots: [] } : v.teams);
+}
+const relayTime = ms => secs(ms);
+function relayBoardHTML(v) {
+  const R = v.relay, T = v.teams;
+  const rows = R.teams.map(rt => ({ rt, t: T.list.find(x => x.i === rt.i) })).filter(x => x.t).sort((a, b) => R.total[a.rt.i] - R.total[b.rt.i]);
+  return `<div class="tm-board">${rows.map(({ rt, t }, k) => `<div class="tm-row ${T.mine === t.i ? 'mine' : ''}" style="--tc:${t.color}">
+    <span class="rk">#${k + 1}</span><span class="tm-emoji">${t.emoji}</span><div class="tm-who"><b>${esc(t.name)}</b>
+    <small>${rt.legs.map((l, j) => `Leg ${j + 1} ${esc(l.name)}: ${l.time != null ? relayTime(l.time) : `DNF (${relayTime(l.counted)})`}`).join(' · ') || 'No legs yet'}</small></div>
+    <span class="sc">${R.total[t.i] ? relayTime(R.total[t.i]) : '–'}</span></div>`).join('')}</div>`;
+}
+function relayWaitHTML(v) {
+  const R = v.relay, T = v.teams, mine = T && T.list && T.list.find(t => t.i === T.mine), rt = mine && R.teams.find(x => x.i === mine.i);
+  const runner = rt && v.players.find(p => p.id === rt.runner);
+  return `<div class="qz-card qz-center rc-wait"><h2>🏃 Relay · leg ${R.leg} of ${R.legs}</h2>
+    <p class="muted">${mine ? `${runner ? `<b>${esc(runner.name)}</b> is running for ${esc(mine.name)}. Cheer them on!` : 'Your team is racing.'}` : "You joined mid-relay, so you're watching this one."}</p>
+    ${relayBoardHTML(v)}</div>`;
+}
+function relayResultsHTML(v) {
+  const R = v.relay, rr = v.raceResult, T = v.teams;
+  if (!R.done) {
+    const mine = T.list.find(t => t.i === T.mine), rt = mine && R.teams.find(x => x.i === mine.i), next = rt && v.players.find(p => p.id === rt.next);
+    return `<div class="qz-final rc-results"><div class="rc-inter glass"><small>Relay · leg ${R.leg} of ${R.legs} done · ${placeName(rr)}</small>
+      <h2>${next ? (next.id === v.me.id ? "🏃 You're up next!" : `Next up for ${esc(mine.name)}: ${esc(next.name)}`) : 'Next leg'}</h2>
+      <div class="rc-next">Leg ${R.leg + 1} starts in <b id="rcNext">…</b></div>
+      ${v.isHost ? '<button class="btn primary shine" id="startBtn">⚔️ Start now</button>' : ''}</div>
+      <div class="glass qz-results"><h3>Relay standings (total time)</h3>${relayBoardHTML(v)}</div>
+      <div class="rc-look-wrap"><h3>Change your hero</h3>${heroesHTML(v)}</div>
+      <div class="glass qz-results"><h3>Leg ${R.leg} results</h3>${raceTable(v, rr, false)}</div></div>`;
+  }
+  const r = v.result, badges = v.badges || {}, mine = r.standings.find(s => s.id === v.me.id), b = mine && badges[mine.id], won = mine && r.winners.includes(mine.id);
+  return `<div class="qz-final rc-results">
+    ${TeamsUI.champHTML(r, 'Relay', relayTime(r.teams[0].score)) || '<div class="qz-champ none"><h2>No winner</h2></div>'}
+    ${mine ? `<div class="qz-mine big ${won ? 'won' : ''}">${won ? '<div class="qz-youwon">🏆 Your team won the relay!</div>' : `Your team finished <b>${ord(mine.place)}</b> of ${r.teams.length}`}
+      <div class="qz-mine-sub">${mine.time != null ? `Your leg: ${secs(mine.time)}` : 'Your leg: did not finish'}${b ? ' · ' + titleChip(b) : ''}</div>
+      ${b && b.promoted ? `<div class="qz-promo">⬆ New title unlocked: <b>${esc(b.promoted)}</b></div>` : ''}</div>` : ''}
+    <div class="rc-again">${v.isHost ? '<button class="btn primary shine" id="startBtn">🏃 New relay</button>' : '<p class="muted">Waiting for the host to start the next one…</p>'}</div>
+    <div class="glass qz-results"><h3>Relay results (total time)</h3>${relayBoardHTML(v)}</div>
+    ${v.isHost || (v.teams.mode === 'pick') ? `<div class="glass rc-host-set">${v.isHost ? settingsHTML(v) : ''}<div id="rcTeams">${teamsLobbyHTML(v)}</div></div>` : ''}
+    <div class="rc-look-wrap"><h3>Change your hero</h3>${heroesHTML(v)}</div>
+    <p class="muted small">${v.counted ? 'Relay wins go to every member of the winning team in the Hero Dash Hall of Fame.' : ''} <a href="/leaderboard#race" target="_blank">🏆 Hall of Fame</a></p>
+  </div>`;
+}
 function resultsHTML(v) {
   const rr = v.raceResult, se = v.series; if (!rr || !se) return '';
+  if (v.relay && v.teams && v.teams.list) return relayResultsHTML(v);
   const multi = se.rounds > 1, look = `<div class="rc-look-wrap"><h3>Change your hero</h3>${heroesHTML(v)}</div>`;
   if (!se.done) { // between races
     const w = rr.standings[0], mine = rr.standings.find(s => s.id === v.me.id), myRow = se.table.find(s => s.id === v.me.id);
@@ -877,6 +928,7 @@ function bindPanel() {
   p.querySelectorAll('[data-color]').forEach(b => b.onclick = () => socket.emit('race:look', { color: b.dataset.color }));
   p.querySelectorAll('[data-set]').forEach(b => b.onclick = () => socket.emit('race:settings', { [b.dataset.set]: b.dataset.val }));
   if ($('startBtn')) $('startBtn').onclick = () => socket.emit('host:start');
+  TeamsUI.bind(p, TeamsUI.socketSend(socket));
   if ($('inviteCopy')) { $('inviteCopy').onclick = copyInvite; $('inviteIn').onclick = e => e.target.select(); }
 }
 document.addEventListener('click', e => {
@@ -887,6 +939,7 @@ document.addEventListener('click', e => {
 // ---------- winner announcement ----------
 function announce(v) {
   const se = v.series, rr = v.raceResult; if (!se || !rr) return;
+  if (v.relay) { if (se.done && v.result && v.result.teams) relayAnnounce(v); return; }
   const final = se.done, multi = se.rounds > 1;
   const w = final ? v.result.standings[0] : rr.standings[0];
   if (!w) return;
@@ -907,6 +960,20 @@ function announce(v) {
   const close = () => { ov.classList.add('out'); setTimeout(() => ov.remove(), 500); };
   ov.querySelector('button').onclick = close;
   setTimeout(() => ov.isConnected && close(), final ? 7500 : 4800);
+}
+
+function relayAnnounce(v) {
+  const r = v.result, top = r.teams.filter(t => t.place === 1), mine = r.winners.includes(v.me.id);
+  const ov = document.createElement('div');
+  ov.className = 'qz-announce';
+  ov.innerHTML = `<div class="stage1"><small>After ${v.relay.legs} legs</small><h2>And the relay champions are<span class="dots"><i>.</i><i>.</i><i>.</i></span></h2></div>
+    <div class="stage2"><div class="crown">👑</div><small>Relay champions</small><h1>${top.map(t => `${t.emoji} ${esc(t.name)}`).join(' & ')}</h1>
+      <span class="pts">${secs(top[0].score)} total</span>${mine ? '<div class="qz-youwon">🏆 That\'s your team!</div>' : ''}<button class="btn primary shine">See results</button></div>`;
+  document.body.appendChild(ov);
+  setTimeout(() => { ov.classList.add('go'); sfx.finish(); }, 2100);
+  const close = () => { ov.classList.add('out'); setTimeout(() => ov.remove(), 500); };
+  ov.querySelector('button').onclick = close;
+  setTimeout(() => ov.isConnected && close(), 7500);
 }
 
 requestAnimationFrame(frame);

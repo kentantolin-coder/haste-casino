@@ -1164,7 +1164,7 @@ function render(st) {
   const drawList = arr => {
     if (r.mode === 'virus') for (const b of arr) virusAura(c, b, st);
     for (const b of arr) drawBean(c, { ...b, alpha: b.q ? 0.55 : b.pit ? Math.max(0, (me.pitUntil - performance.now()) / 800) : 1, scale: b.pit ? Math.max(0.2, (me.pitUntil - performance.now()) / 800) : (b.layer === 0 && r.mode === 'tiles' ? 0.88 : 1) });
-    for (const b of arr) drawName(c, b.x, b.y, b.z, b.name, !!b.me, b.q ? ' ✓' : b.inf ? ' 🦠' : b.cure ? ' 💉' : r.mode === 'pixel' ? ` ⭐${b.prog || 0}` : r.mode === 'coins' ? ` 🪙${b.prog || 0}` : r.mode === 'hill' ? ` ${Math.round((b.prog || 0) * 10000 / RS.HILL.goal)}%` : '', b.bomb);
+    for (const b of arr) drawName(c, b.x, b.y, b.z, (b.tag && teamTag[b.tag] ? teamTag[b.tag].emoji + ' ' : '') + b.name, !!b.me, b.q ? ' ✓' : b.inf ? ' 🦠' : b.cure ? ' 💉' : r.mode === 'pixel' ? ` ⭐${b.prog || 0}` : r.mode === 'coins' ? ` 🪙${b.prog || 0}` : r.mode === 'hill' ? ` ${Math.round((b.prog || 0) * 10000 / RS.HILL.goal)}%` : '', b.bomb);
   };
   if (r.mode === 'tiles') {
     c.fillStyle = '#120c2e'; c.fillRect(-1200, -1200, lay.w + 2400, lay.h + 2400);
@@ -1308,7 +1308,7 @@ function introHTML(v) {
     ${watching ? '<p class="muted">You\'re watching this round.</p>' : ''}
     <small class="muted">Starts in <b>${Math.max(0, Math.ceil((v.deadline - Party.now()) / 1000))}</b>s</small></div>`;
 }
-function chip(tag) { const p = playerOf(tag); return p ? `<span class="ry-chip">${avatar(p)}${esc(p.name)}</span>` : ''; }
+function chip(tag) { const p = playerOf(tag), t = teamTag[tag]; return p ? `<span class="ry-chip">${avatar(p)}${t ? t.emoji + ' ' : ''}${esc(p.name)}</span>` : ''; }
 function scoreTable(v, table) {
   const rows = table.slice().sort((a, b) => a.place - b.place).slice(0, 12);
   const tot = id => { const p = playerOf(id); return p && p.points != null ? p.points : 0; };
@@ -1326,6 +1326,7 @@ function resultsHTML(v) {
     <h1 class="${v.points ? '' : through ? 'yes' : out ? 'no' : ''}">${v.points ? (myRow ? `You placed ${ord(myRow.place)} · +${myRow.pts}` : 'Round over') : through ? '✅ You\'re through!' : out ? '❌ Eliminated' : 'Round over'}</h1>
     ${v.points && res.table ? scoreTable(v, res.table) : `<h3>Through (${res.q.length})</h3><div class="ry-chips">${res.q.map(chip).join('')}</div>
     ${res.out.length ? `<h3>Out this round (${res.out.length})</h3><div class="ry-chips out">${res.out.map(chip).join('')}</div>` : '<p class="muted">Nobody was knocked out this round.</p>'}`}
+    ${v.tscore ? `<h3>Squads</h3>${TeamsUI.boardHTML(v.teams, v.tscore)}` : ''}
     ${NM ? `<div class="ry-next">Next: <b>${NM.icon} ${esc(NM.name)}</b>${NM.kind === 'final' ? ' · the final!' : ''}</div>` : ''}</div>`;
 }
 
@@ -1442,13 +1443,27 @@ function lobbyHTML(v) {
       <div id="ryBots">${botsHTML(v)}</div>
       <h3>Your hero</h3><div id="ryLookBox">${lookHTML(v)}</div>
       <div id="rySet">${settingsHTML(v)}</div>
+      <div id="ryTeams">${squadsHTML(v)}</div>
       ${v.isHost ? `<button class="btn primary wide shine" id="startBtn" ${v.players.filter(p => p.connected).length < 2 ? 'disabled' : ''}>👑 Start the tournament</button>
         <p class="muted small ry-need ${v.players.filter(p => p.connected).length < 2 ? '' : 'hidden'}">You need at least 2 players to start. Send friends the invite link above, or add bots below.</p>` : '<p class="muted">Waiting for the host to start…</p>'}
     </div>
   </div>`;
 }
+// squads (team mode)
+function squadsHTML(v) {
+  return TeamsUI.settingsHTML(v.teams, v.isHost, { label: 'Squads', note: v.settings.win === 'points'
+    ? "Everyone plays every round. A squad's score is the average of its members' points."
+    : 'A squad goes through if any member qualifies. The last squad standing in the Battle Arena wins. Needs 4+ players.' })
+    + TeamsUI.teamsHTML(v.teams);
+}
+const teamTag = {};
+function syncTeamTags(v) {
+  for (const k in teamTag) delete teamTag[k];
+  for (const t of (v.teams && v.teams.list) || []) for (const m of t.members) teamTag[m] = t;
+}
 function bindLobby() {
   const st = $('stage');
+  TeamsUI.bind(st, TeamsUI.socketSend(Party.socket));
   if ($('ryCtrlBtn')) $('ryCtrlBtn').onclick = openControls;
   bindBots();
   st.querySelectorAll('[data-set]').forEach(b => b.onclick = () => Party.emit('ry:settings', { [b.dataset.set]: b.dataset.val }));
@@ -1497,15 +1512,16 @@ function finalHTML(v) {
   const won = mine && r.winners.includes(mine.id);
   const outIn = x => (x.outMode === 'arena' ? 'the final' : x.outRound ? `round ${x.outRound}` : 'the tournament');
   const survived = x => (r.points ? `${x.place === 1 ? '👑 ' : ''}⭐ ${x.score} pts` : x.place === 1 ? '👑 Champion' : `Out in ${outIn(x)}${x.outMode && MODES[x.outMode] ? ` · ${MODES[x.outMode].icon} ${esc(MODES[x.outMode].name)}` : ''}`);
-  const champ = r.winners.length ? `<div class="qz-champ"><div class="crown">👑</div><small>Party Royale champion${r.winners.length > 1 ? 's' : ''}</small><h2>${esc(st.filter(s => s.place === 1).map(s => s.name).join(' & '))}</h2><span>${r.points ? `Most points after ${r.played} rounds` : `Last one standing after ${r.played} rounds`}</span></div>` : '<div class="qz-champ none"><h2>No winner this time</h2></div>';
+  const champ = r.teams ? (TeamsUI.champHTML(r, 'Party Royale', r.points ? `${r.teams[0].score} pts average` : 'last squad standing') || '<div class="qz-champ none"><h2>No winner this time</h2></div>') : r.winners.length ? `<div class="qz-champ"><div class="crown">👑</div><small>Party Royale champion${r.winners.length > 1 ? 's' : ''}</small><h2>${esc(st.filter(s => s.place === 1).map(s => s.name).join(' & '))}</h2><span>${r.points ? `Most points after ${r.played} rounds` : `Last one standing after ${r.played} rounds`}</span></div>` : '<div class="qz-champ none"><h2>No winner this time</h2></div>';
   return `<div class="qz-final">
     ${champ}
-    ${Party.podiumHTML(st.slice(0, 3), x => (r.points ? `${x.score} pts` : x.place === 1 ? 'Champion' : `Out in ${outIn(x)}`))}
-    ${mine ? `<div class="qz-mine big ${won ? 'won' : ''}">${won ? '<div class="qz-youwon">👑 You won Party Royale!</div>' : `You finished <b>${ord(mine.place)}</b> of ${st.length}`}
+    ${r.teams ? TeamsUI.resultsHTML(r, v.me && v.me.id, (x, t) => r.points ? `${x} pts avg` : t.place === 1 ? '👑' : `${x} rounds`) : ''}
+    ${r.teams ? '' : Party.podiumHTML(st.slice(0, 3), x => (r.points ? `${x.score} pts` : x.place === 1 ? 'Champion' : `Out in ${outIn(x)}`))}
+    ${mine ? `<div class="qz-mine big ${won ? 'won' : ''}">${won ? `<div class="qz-youwon">👑 ${r.teams ? 'Your squad won' : 'You won'} Party Royale!</div>` : r.teams ? `Your squad finished <b>${ord(mine.place)}</b> of ${r.teams.length}` : `You finished <b>${ord(mine.place)}</b> of ${st.length}`}
       <div class="qz-mine-sub">${survived(mine)}${b ? ' · ' + titleChip(b) : ''}</div>
       ${b && b.promoted ? `<div class="qz-promo">⬆ New title unlocked: <b>${esc(b.promoted)}</b></div>` : ''}</div>` : ''}
     <div class="rc-again">${v.isHost ? '<button class="btn primary shine" id="startBtn">👑 Play again</button>' : '<p class="muted">Waiting for the host to start a new tournament…</p>'}</div>
-    ${v.isHost ? `<div class="glass rc-host-set"><h3>Next tournament</h3><div class="ry-plan" id="ryPlan">${planHTML(v)}</div><div id="rySet">${settingsHTML(v)}</div>${botsHTML(v)}</div>` : ''}
+    ${v.isHost ? `<div class="glass rc-host-set"><h3>Next tournament</h3><div class="ry-plan" id="ryPlan">${planHTML(v)}</div><div id="rySet">${settingsHTML(v)}</div><div id="ryTeams">${squadsHTML(v)}</div>${botsHTML(v)}</div>` : v.teams && v.teams.on && v.teams.mode === 'pick' ? `<div class="glass rc-host-set"><div id="ryTeams">${squadsHTML(v)}</div></div>` : ''}
     <div class="glass qz-results"><h3>Standings</h3><table class="qz-table"><thead><tr><th>#</th><th>Player</th><th>Result</th></tr></thead><tbody>
       ${st.map(x => `<tr class="${v.me && x.id === v.me.id ? 'me' : ''}"><td>${x.place <= 3 ? MEDAL[x.place - 1] : x.place}</td><td>${avatar(x)} <b>${esc(x.name)}</b> ${titleChip(badges[x.id])}</td><td>${survived(x)}</td></tr>`).join('')}
       </tbody></table>
@@ -1514,6 +1530,7 @@ function finalHTML(v) {
 }
 function bindFinal() {
   if ($('startBtn')) $('startBtn').onclick = () => Party.emit('host:start');
+  TeamsUI.bind($('stage'), TeamsUI.socketSend(Party.socket));
   bindBots();
   document.querySelectorAll('#rySet [data-set]').forEach(b => b.onclick = () => Party.emit('ry:settings', { [b.dataset.set]: b.dataset.val }));
   document.querySelectorAll('#ryPlan [data-toggle]').forEach(b => b.onclick = () => Party.emit('ry:settings', { toggle: b.dataset.toggle }));
@@ -1521,12 +1538,14 @@ function bindFinal() {
 
 function onState(v, prev) {
   S = v;
+  syncTeamTags(v);
   $('ryRound').textContent = v.phase === 'lobby' ? 'Lobby' : v.phase === 'final' ? 'Results' : `Round ${v.roundNo}/${v.plan.length}`;
   if (v.phase === 'lobby') {
     if (stageKey !== 'lobby') { stageKey = 'lobby'; $('stage').innerHTML = lobbyHTML(v); bindLobby(); }
     else {
       $('ryPlayers').innerHTML = chipsHTML(v); $('ryN').textContent = v.players.length; $('ryBots').innerHTML = botsHTML(v); $('ryPlan').innerHTML = planHTML(v);
       $('rySet').innerHTML = settingsHTML(v); $('ryLookBox').innerHTML = lookHTML(v);
+      if (!(document.activeElement && document.activeElement.matches('.tm-name'))) $('ryTeams').innerHTML = squadsHTML(v);
       if ($('startBtn')) $('startBtn').disabled = v.players.filter(p => p.connected).length < 2;
       const need = document.querySelector('.ry-need'); if (need) need.classList.toggle('hidden', v.players.filter(p => p.connected).length >= 2);
       bindLobby();
@@ -1539,8 +1558,9 @@ function onState(v, prev) {
       $('stage').innerHTML = finalHTML(v); bindFinal();
       if (announced !== v.result.id) {
         announced = v.result.id;
-        const w = v.result.standings.filter(s => s.place === 1);
-        Party.announce({ small: 'Party Royale', title: v.result.points ? 'The top scorer is' : 'The last one standing is', name: w.map(s => s.name).join(' & '), sub: 'Champion 👑', mine: v.me && v.result.winners.includes(v.me.id) });
+        const w = v.result.standings.filter(s => s.place === 1), tw = v.result.teams && v.result.teams.filter(t => t.place === 1);
+        if (tw && v.result.winners.length) Party.announce({ small: 'Party Royale', title: v.result.points ? 'The top squad is' : 'The last squad standing is', name: tw.map(t => `${t.emoji} ${t.name}`).join(' & '), sub: w.map(s => s.name).join(', '), mine: v.me && v.result.winners.includes(v.me.id) });
+        else Party.announce({ small: 'Party Royale', title: v.result.points ? 'The top scorer is' : 'The last one standing is', name: w.map(s => s.name).join(' & '), sub: 'Champion 👑', mine: v.me && v.result.winners.includes(v.me.id) });
       }
     } else { $('stage').innerHTML = finalHTML(v); bindFinal(); }
     return;
