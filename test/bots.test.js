@@ -1,7 +1,7 @@
 // Bots: every game that offers them plays through to a result with one person and a room of bots,
 // and the Hall of Fame never sees a bot.
 const assert = require('assert');
-const { makeParlor, MODES } = require('../lib/parlor');
+const { makeParlor, MODES, cleanDrawing } = require('../lib/parlor');
 require('../lib/teamgames');
 require('../lib/bot-brains');
 const { QuizGame } = require('../lib/quiz');
@@ -25,7 +25,6 @@ for (const type of Object.keys(MODES)) {
   const g = makeParlor(type, 'G' + type, 'p0');
   const clock = { now: 1e6 }; g.clock = () => clock.now;
   g.join('p0', 'Host');
-  if (type === 'telephone') { assert.match(g.addBots(3), /can't play/); continue; }
   assert.strictEqual(g.addBots(5), null, type + ' adds bots');
   assert.strictEqual(g.botsInfo().n, 5);
   assert.strictEqual(g.start(), null, type + ' starts with bots');
@@ -36,6 +35,29 @@ for (const type of Object.keys(MODES)) {
   noBots(g, type);
   assert.strictEqual(g.removeBots(), null);
   assert.strictEqual(g.botsInfo().n, 0);
+}
+// Draw & Pass: bots draw real strokes, and a bot guessing a bot's drawing names what was drawn
+{
+  const D = require('../lib/doodles');
+  assert.deepStrictEqual(D.doodlesFor('a cat running for president'), ['cat', 'person']);
+  assert.deepStrictEqual(D.doodlesFor('a fish riding a bicycle'), ['fish', 'bike']);
+  for (const name of Object.keys(D.SHAPES)) {
+    const ops = cleanDrawing(D.drawOps([name], SIZES));
+    assert.ok(ops.length >= 2, name + ' draws strokes that pass the drawing check');
+  }
+  const g = makeParlor('telephone', 'Gt', 'p0'); const clock = { now: 1e6 }; g.clock = () => clock.now;
+  g.join('p0', 'Host'); g.addBots(3); g.start();
+  for (let t = 0; t < 3600e3 && g.phase !== 'final'; t += 200) { clock.now += 200; g.tick(); }
+  const bots = g.chains.flatMap(c => c.entries).filter(e => e.by !== 'p0');
+  assert.ok(bots.filter(e => e.kind === 'draw').every(e => e.ops.length >= 2), 'every bot drawing has strokes');
+  assert.ok(bots.filter(e => e.kind === 'text').every(e => e.text && e.text !== '(no guess)'), 'every bot wrote or guessed');
+  assert.strictEqual(new Set(Object.values(g.ideas)).size, 4, 'everyone gets a different idea');
+  // a bot guessing a bot's drawing names the doodles, never the hidden phrase
+  for (const ch of g.chains) for (let i = 2; i < ch.entries.length; i += 2) {
+    const d = ch.entries[i - 1], gs = ch.entries[i];
+    if (d.by !== 'p0' && gs.by !== 'p0') assert.notStrictEqual(gs.text, ch.entries[i - 2].text, 'bots guess from the doodles');
+  }
+  console.log('Draw & Pass chain:', g.chains[1].entries.map(e => e.kind === 'text' ? e.text : '[drawing]').join(' → '));
 }
 console.log('parlor and team game bots ok');
 

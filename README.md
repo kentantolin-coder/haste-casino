@@ -155,7 +155,7 @@ Team modes for existing games (switch **Solo / Teams** in the lobby, 4+ players)
 
 ## Play with bots
 
-Every game except Draw & Pass and the casino tables has a **🤖 Play with bots** panel for the host, in the lobby
+Every party game has a **🤖 Play with bots** panel for the host, in the lobby
 and on the results screen: +1, +5, fill the room, remove all, and Easy / Normal / Hard. Remove one bot with its ×.
 
 - Bots only change between games. They play through the game's own moves, after a human-like pause, and only use what a
@@ -163,6 +163,8 @@ and on the results screen: +1, +5, fill the room, remove all, and Easy / Normal 
 - Quiz Battle, Bingo Hall and Hero Dash: bots answer, mark and shout BINGO, and race.
 - Sketch Clash: bots guess but never draw, so at least one person has to play. They only guess once something is drawn.
 - Talk-and-vote games: bots give clues, write answers, captions and fake facts, and vote.
+- Draw & Pass: bots write a phrase, sketch it from a small library of stick doodles (a cat, a house, the moon…), guess
+  drawings and tap 👍. A bot guessing a person's drawing guesses from the phrase before it, often garbled.
 - Team games: bots join teams like anyone else. A bot clue-giver in Clue Link gives spelling hints, and in Split Clues
   bots post their clues to the team chat.
 - Bots never count toward the Hall of Fame. A game only counts when at least 2 people played.
@@ -235,7 +237,7 @@ the browser sends has a handler on the server.
 - `lib/sketch-words.js`: the extra Sketch Clash words, by theme
 - `lib/parlor.js`, `lib/parlor-content.js`: the six talk-and-vote games, with their words, questions and prompts
 - `lib/dice.js`: Liar's Dice engine and bots
-- `lib/botkit.js`, `lib/bot-brains.js`: bots for the games above (the shared controls, and how each game's bots play)
+- `lib/botkit.js`, `lib/bot-brains.js`, `lib/doodles.js`: bots for the games above (the shared controls, and how each game's bots play)
 - `public/royale-shared.js`: Party Royale rules and course geometry, shared by the server and the browser
 - `server.js`: Express and Socket.IO server, rooms, host controls, timer loop, ranking
 - `public/`: lobby (`index.html`), poker table (`table.html`, `table.js`), house games (`casino.html`, `casino.js`),
