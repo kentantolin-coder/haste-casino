@@ -137,6 +137,22 @@ Play chips only. There is no real money anywhere in the app.
 - Players who join mid-game watch until the next round (or the next game in Odd One Out, Draw & Pass and Who Said That?).
 - Each game has its own Hall of Fame tab and titles.
 
+## Team games (duos, trios, squads)
+The host picks **Duos**, **Trios** or **Squads of 4**, and whether teams are **shuffled** or **picked** in the lobby.
+Up to 30 players make up to 15 teams. Each team gets a colour and a name, and any member can rename it.
+A team win counts as a win for every member in the Hall of Fame.
+
+- **🔗 Clue Link** (4–30): one teammate sees the secret word and gives one-word clues; the rest guess. Every team races on the same word, and the clue-giver changes each round.
+- **👯 Twin Minds** (4–30): answer a prompt without talking, and score when your answers match your teammates'.
+- **🧩 Split Clues** (4–30): each teammate holds different clues to a 4-digit vault code. Share them and crack it first; a wrong code locks the vault for 3 seconds.
+- **🏁 Team Trivia Race** (4–30): each right answer moves your team's car. First across the line wins.
+
+Team modes for existing games (switch **Solo / Teams** in the lobby, 4+ players):
+- **Quiz Battle Teams:** a team's score is the average of its members', so a big team has no edge.
+- **Hero Dash Relay:** one race per leg, a different teammate runs each leg, and the lowest total time wins. A runner who doesn't finish gets the slowest time plus 10 seconds.
+- **Party Royale Squads:** a squad goes through if any member qualifies, and the last squad standing in the Battle Arena wins. In score mode, a squad's score is its members' average.
+- **Sketch Clash Teams:** every team's artist draws the same word on the team's own canvas, and only your own team sees your guesses.
+
 ## Liar's Dice
 - Up to 8 players at the table; anyone else watches. The host can add bots (Easy, Normal or Hard).
 - Bids must go up: more dice, or the same number of a higher face. Ones are wild by default (they count as every

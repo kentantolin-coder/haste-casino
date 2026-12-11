@@ -1716,3 +1716,5 @@ body[data-cards="huge"] { --cs: 1.2; }
 .sk-treveal { display: grid; gap: 6px; margin: 8px 0; text-align: left; }
 .sk-treveal > div { display: flex; flex-direction: column; padding: 6px 10px; border-radius: 10px; border-left: 4px solid var(--tc); background: #ffffff0d; }
 .sk-treveal small { color: var(--muted); }
+.tm-board { text-align: left; }
+.tm-board .tm-who { flex: 1; min-width: 0; }
