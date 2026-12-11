@@ -38,6 +38,11 @@
       <button class="gp" data-g="caption"><div class="gp-art art-caption"><span>😂</span></div><b>Caption It</b><small>Funniest caption wins · 3–16</small></button>
       <button class="gp" data-g="hive"><div class="gp-art art-hive"><span>🧠</span></div><b>Hive Mind</b><small>Match the crowd's answer · 2–30</small></button>
       <button class="gp" data-g="whosaid"><div class="gp-art art-whosaid"><span>🎤</span></div><b>Who Said That?</b><small>Guess who wrote each answer · 3–16</small></button>
+      <h3 class="gp-sub">🤝 Team games <small class="muted">· duos, trios or squads of 4, up to 30 players</small></h3>
+      <button class="gp" data-g="cluelink"><div class="gp-art art-cluelink"><span>🔗</span></div><b>Clue Link</b><small>One-word clues to your team · 4–30</small></button>
+      <button class="gp" data-g="twinminds"><div class="gp-art art-twinminds"><span>👯</span></div><b>Twin Minds</b><small>Write what your teammates write · 4–30</small></button>
+      <button class="gp" data-g="splitclues"><div class="gp-art art-splitclues"><span>🧩</span></div><b>Split Clues</b><small>Share clues, crack the vault · 4–30</small></button>
+      <button class="gp" data-g="triviarace"><div class="gp-art art-triviarace"><span>🏁</span></div><b>Team Trivia Race</b><small>Right answers move your car · 4–30</small></button>
       <button class="gp gp-wide" data-g="royale"><div class="gp-art art-royale"><span>👑</span></div><div class="gp-txt"><em class="gp-new">NEW</em><b>Party Royale</b><small>A tournament for up to 30 players and bots: 16 mini-games like Glass Bridge, Pixel Detective, Virus Outbreak and Hook Arena, then a Battle Arena final</small></div></button>
       <a class="gp gp-wide gp-link" href="/dota2"><div class="gp-art art-dota"><span>⚡</span></div><div class="gp-txt"><em class="gp-new">NEW</em><b>HASTE Dota 2 Tourna</b><small>Inhouse draft wheels and brackets for Dota 2 and PUBG: load Discord sign-ups, balance teams by MMR, then run single, double, round robin or points brackets</small></div></a>
     </div>
@@ -74,7 +79,7 @@
           <label>Invite link or code <input id="code" required placeholder="paste link here"></label>
           <button class="btn wide" type="submit">Join</button>
         </form>
-        <h2 style="margin-top:24px" class="top-head">🏆 Top players <span class="lb-tabs mini"><button class="lb-tab on" data-t="casino" type="button">Casino</button><button class="lb-tab" data-t="quiz" type="button">Quiz</button><button class="lb-tab" data-t="race" type="button">Hero Dash</button><button class="lb-tab" data-t="bingo" type="button">Bingo</button><button class="lb-tab" data-t="sketch" type="button">Sketch</button><button class="lb-tab" data-t="royale" type="button">Royale</button><button class="lb-tab" data-t="dice" type="button">Dice</button><button class="lb-tab" data-t="oddone" type="button">Odd One</button><button class="lb-tab" data-t="telephone" type="button">Draw&amp;Pass</button><button class="lb-tab" data-t="fib" type="button">Fib</button><button class="lb-tab" data-t="caption" type="button">Caption</button><button class="lb-tab" data-t="hive" type="button">Hive</button><button class="lb-tab" data-t="whosaid" type="button">Who Said</button></span></h2>
+        <h2 style="margin-top:24px" class="top-head">🏆 Top players <span class="lb-tabs mini"><button class="lb-tab on" data-t="casino" type="button">Casino</button><button class="lb-tab" data-t="quiz" type="button">Quiz</button><button class="lb-tab" data-t="race" type="button">Hero Dash</button><button class="lb-tab" data-t="bingo" type="button">Bingo</button><button class="lb-tab" data-t="sketch" type="button">Sketch</button><button class="lb-tab" data-t="royale" type="button">Royale</button><button class="lb-tab" data-t="dice" type="button">Dice</button><button class="lb-tab" data-t="oddone" type="button">Odd One</button><button class="lb-tab" data-t="telephone" type="button">Draw&amp;Pass</button><button class="lb-tab" data-t="fib" type="button">Fib</button><button class="lb-tab" data-t="caption" type="button">Caption</button><button class="lb-tab" data-t="hive" type="button">Hive</button><button class="lb-tab" data-t="whosaid" type="button">Who Said</button><button class="lb-tab" data-t="cluelink" type="button">Clue Link</button><button class="lb-tab" data-t="twinminds" type="button">Twin Minds</button><button class="lb-tab" data-t="splitclues" type="button">Split Clues</button><button class="lb-tab" data-t="triviarace" type="button">Trivia Race</button></span></h2>
         <div id="top5" class="top5"><p class="note">No ranked games yet. Be the first!</p></div>
         <a class="btn wide" href="/leaderboard" style="margin-top:10px">View full leaderboard</a>
       </div>
@@ -90,7 +95,7 @@
   $('artLyra').innerHTML = DEALER_ART.lyra;
   $('artRaprap').innerHTML = DEALER_ART.raprap;
 
-  const PARLOR = ['oddone', 'telephone', 'fib', 'caption', 'hive', 'whosaid'];
+  const PARLOR = ['oddone', 'telephone', 'fib', 'caption', 'hive', 'whosaid', 'cluelink', 'twinminds', 'splitclues', 'triviarace'];
   let game = localStorage.hasteLastGame || 'holdem';
   let dealer = localStorage.hasteDealer || 'lyra';
   function pick() {

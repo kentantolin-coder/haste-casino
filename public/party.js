@@ -106,6 +106,47 @@ const Party = {
     ov.querySelector('button').onclick = close;
     setTimeout(() => ov.isConnected && close(), 7500);
   },
+  // ----- teams (duos, trios, squads) -----
+  // T is the view's teams: { on, size, mode, slots | list, mine }. In the lobby, players can pick a team (pick mode)
+  // and rename their own; during a game the formed teams are shown.
+  teamsHTML(T, { editable = true } = {}) {
+    if (!T || !T.on) return '';
+    const word = { 2: 'duos', 3: 'trios', 4: 'squads of 4' }[T.size];
+    const cards = T.list || T.slots || [];
+    const head = T.list ? '' : T.mode === 'pick'
+      ? `<p class="muted small">Pick a team (up to ${T.size} each). Anyone who doesn't pick is placed when the game starts.</p>`
+      : `<p class="muted small">Teams (${word}) are shuffled when the game starts.${editable ? ' Want to choose? The host can switch to "Pick teams".' : ''}</p>`;
+    if (!T.list && T.mode !== 'pick') return `<div class="tm-wrap">${head}</div>`;
+    return `<div class="tm-wrap">${head}<div class="tm-grid">${cards.map(t => {
+      const mine = T.mine === t.i;
+      return `<div class="tm-card ${mine ? 'mine' : ''}" style="--tc:${t.color}">
+        <div class="tm-head"><span class="tm-emoji">${t.emoji}</span>${mine && editable ? `<input class="tm-name" data-tname maxlength="18" value="${esc(t.name)}" title="Rename your team">` : `<b>${esc(t.name)}</b>`}</div>
+        <div class="tm-members">${t.names.length ? t.names.map(n => `<span>${esc(n)}</span>`).join('') : '<i class="muted">empty</i>'}</div>
+        ${!T.list && !mine && editable ? `<button class="btn ghost tm-join" data-tpick="${t.i}">Join</button>` : ''}</div>`;
+    }).join('')}</div></div>`;
+  },
+  // standings by team: { i: score } with this round's gains
+  teamBoardHTML(T, score = {}, gains = {}, showGains = false) {
+    if (!T || !T.list) return '';
+    const rows = [...T.list].sort((a, b) => (score[b.i] || 0) - (score[a.i] || 0));
+    return `<div class="tm-board">${rows.map((t, k) => `<div class="tm-row ${T.mine === t.i ? 'mine' : ''}" style="--tc:${t.color}">
+      <span class="rk">#${k + 1}</span><span class="tm-emoji">${t.emoji}</span><div class="tm-who"><b>${esc(t.name)}</b><small>${t.names.map(esc).join(', ')}</small></div>
+      ${showGains && gains[t.i] ? `<i class="pl-gain">+${gains[t.i]}</i>` : ''}<span class="sc">${score[t.i] || 0}</span></div>`).join('')}</div>`;
+  },
+  // team picks and renames; send(a, v) passes them to the game
+  bindTeams(root, send) {
+    root.querySelectorAll('[data-tpick]').forEach(b => b.onclick = () => send('tpick', +b.dataset.tpick));
+    root.querySelectorAll('[data-tname]').forEach(inp => {
+      inp.onchange = () => send('tname', inp.value);
+      inp.onkeydown = e => { if (e.key === 'Enter') inp.blur(); };
+    });
+  },
+  teamResultsHTML(r, meId) {
+    if (!r || !r.teams) return '';
+    return `<div class="glass qz-results"><h3>Team results</h3><div class="tm-board">${r.teams.map(t => `<div class="tm-row ${t.members.includes(meId) ? 'mine' : ''}" style="--tc:${t.color}">
+      <span class="rk">${t.place <= 3 ? MEDAL[t.place - 1] : '#' + t.place}</span><span class="tm-emoji">${t.emoji}</span>
+      <div class="tm-who"><b>${esc(t.name)}</b><small>${t.members.map(m => esc((r.standings.find(s => s.id === m) || {}).name || '?')).join(', ')}</small></div><span class="sc">${t.score}</span></div>`).join('')}</div></div>`;
+  },
   kickHandler() {
     document.addEventListener('click', e => {
       const k = e.target.closest('[data-kick]');

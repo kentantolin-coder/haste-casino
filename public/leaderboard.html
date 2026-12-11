@@ -14,7 +14,7 @@
   <main class="hero wide">
     <a class="logo" href="/"><svg viewBox="0 0 24 24" class="bolt"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg><span>HASTE<em>CASINO</em></span></a>
     <h1 class="board-title">Hall of Champions</h1>
-    <div class="lb-tabs"><button class="lb-tab on" data-t="casino">🃏 Casino</button><button class="lb-tab" data-t="quiz">❓ Quiz</button><button class="lb-tab" data-t="race">⚔️ Hero Dash</button><button class="lb-tab" data-t="bingo">🎱 Bingo</button><button class="lb-tab" data-t="sketch">🎨 Sketch</button><button class="lb-tab" data-t="royale">👑 Royale</button><button class="lb-tab" data-t="oddone">🕵️ Odd One Out</button><button class="lb-tab" data-t="telephone">📞 Draw &amp; Pass</button><button class="lb-tab" data-t="fib">🤥 Fib Finder</button><button class="lb-tab" data-t="caption">😂 Caption It</button><button class="lb-tab" data-t="hive">🧠 Hive Mind</button><button class="lb-tab" data-t="whosaid">🎤 Who Said That?</button><button class="lb-tab" data-t="dice">🎲 Liar's Dice</button></div>
+    <div class="lb-tabs"><button class="lb-tab on" data-t="casino">🃏 Casino</button><button class="lb-tab" data-t="quiz">❓ Quiz</button><button class="lb-tab" data-t="race">⚔️ Hero Dash</button><button class="lb-tab" data-t="bingo">🎱 Bingo</button><button class="lb-tab" data-t="sketch">🎨 Sketch</button><button class="lb-tab" data-t="royale">👑 Royale</button><button class="lb-tab" data-t="oddone">🕵️ Odd One Out</button><button class="lb-tab" data-t="telephone">📞 Draw &amp; Pass</button><button class="lb-tab" data-t="fib">🤥 Fib Finder</button><button class="lb-tab" data-t="caption">😂 Caption It</button><button class="lb-tab" data-t="hive">🧠 Hive Mind</button><button class="lb-tab" data-t="whosaid">🎤 Who Said That?</button><button class="lb-tab" data-t="dice">🎲 Liar's Dice</button><button class="lb-tab" data-t="cluelink">🔗 Clue Link</button><button class="lb-tab" data-t="twinminds">👯 Twin Minds</button><button class="lb-tab" data-t="splitclues">🧩 Split Clues</button><button class="lb-tab" data-t="triviarace">🏁 Team Trivia Race</button></div>
     <section id="casinoTab">
       <p class="tag">Every round you play moves your rating. Win big against the table's stakes to climb.</p>
       <div class="tiers" id="tiers"></div>
@@ -109,6 +109,38 @@
         <tbody><tr><td colspan="8" class="note">Loading…</td></tr></tbody></table></div>
       <p class="hint">Only games with 2 or more players count.</p>
     </section>
+    <section id="cluelinkTab" class="hidden">
+      <p class="tag">Win Clue Link games with your team to earn titles. Every member of the winning team gets the win. Ranked by wins, then podium finishes, then total points.</p>
+      <div class="tiers" id="cluelinkTitles"></div>
+      <div class="glass"><table class="lb-table" id="cluelinkBoard">
+        <thead><tr><th>#</th><th>Player</th><th>Title</th><th>Wins</th><th>Podiums</th><th>Games</th><th>Win %</th><th>Total points</th></tr></thead>
+        <tbody><tr><td colspan="8" class="note">Loading…</td></tr></tbody></table></div>
+      <p class="hint">Only games with 2 or more players count.</p>
+    </section>
+    <section id="twinmindsTab" class="hidden">
+      <p class="tag">Win Twin Minds games with your team to earn titles. Every member of the winning team gets the win. Ranked by wins, then podium finishes, then total points.</p>
+      <div class="tiers" id="twinmindsTitles"></div>
+      <div class="glass"><table class="lb-table" id="twinmindsBoard">
+        <thead><tr><th>#</th><th>Player</th><th>Title</th><th>Wins</th><th>Podiums</th><th>Games</th><th>Win %</th><th>Total points</th></tr></thead>
+        <tbody><tr><td colspan="8" class="note">Loading…</td></tr></tbody></table></div>
+      <p class="hint">Only games with 2 or more players count.</p>
+    </section>
+    <section id="splitcluesTab" class="hidden">
+      <p class="tag">Win Split Clues games with your team to earn titles. Every member of the winning team gets the win. Ranked by wins, then podium finishes, then total points.</p>
+      <div class="tiers" id="splitcluesTitles"></div>
+      <div class="glass"><table class="lb-table" id="splitcluesBoard">
+        <thead><tr><th>#</th><th>Player</th><th>Title</th><th>Wins</th><th>Podiums</th><th>Games</th><th>Win %</th><th>Total points</th></tr></thead>
+        <tbody><tr><td colspan="8" class="note">Loading…</td></tr></tbody></table></div>
+      <p class="hint">Only games with 2 or more players count.</p>
+    </section>
+    <section id="triviaraceTab" class="hidden">
+      <p class="tag">Win Team Trivia Race games with your team to earn titles. Every member of the winning team gets the win. Ranked by wins, then podium finishes, then total points.</p>
+      <div class="tiers" id="triviaraceTitles"></div>
+      <div class="glass"><table class="lb-table" id="triviaraceBoard">
+        <thead><tr><th>#</th><th>Player</th><th>Title</th><th>Wins</th><th>Podiums</th><th>Games</th><th>Win %</th><th>Total points</th></tr></thead>
+        <tbody><tr><td colspan="8" class="note">Loading…</td></tr></tbody></table></div>
+      <p class="hint">Only games with 2 or more players count.</p>
+    </section>
     <section id="diceTab" class="hidden">
       <p class="tag">Win Liar's Dice games to earn titles. Ranked by wins, then podium finishes, then players outlasted.</p>
       <div class="tiers" id="diceTitles"></div>
@@ -135,7 +167,7 @@
   const fmt = n => Number(n).toLocaleString();
   const GAME = { holdem: "Hold'em", lucky9: 'Lucky 9', blackjack: 'Blackjack', baccarat: 'Baccarat' };
   const shield = c => `<svg viewBox="0 0 24 26" width="26" height="28"><path d="M12 1 22 5v8c0 6-4.5 10.5-10 12C6.5 23.5 2 19 2 13V5z" fill="${c}" stroke="#0008" stroke-width="1.2"/><path d="M12 4.5 19 7.3v5.8c0 4.4-3.1 7.8-7 9-3.9-1.2-7-4.6-7-9V7.3z" fill="#0004"/><path d="M12 8l1.6 3.3 3.6.5-2.6 2.5.6 3.6L12 16.2l-3.2 1.7.6-3.6-2.6-2.5 3.6-.5z" fill="#fff" opacity=".92"/></svg>`;
-  const NEWK = ['oddone', 'telephone', 'fib', 'caption', 'hive', 'whosaid', 'dice'];
+  const NEWK = ['oddone', 'telephone', 'fib', 'caption', 'hive', 'whosaid', 'dice', 'cluelink', 'twinminds', 'splitclues', 'triviarace'];
   const tabs = t => {
     document.querySelectorAll('.lb-tab').forEach(b => b.classList.toggle('on', b.dataset.t === t));
     document.getElementById('casinoTab').classList.toggle('hidden', t !== 'casino');

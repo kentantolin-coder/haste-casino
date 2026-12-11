@@ -35,10 +35,33 @@ const INFO = {
     '100 points for a right guess. Fool people and you get 50 points for each one who guessed wrong.',
     'Best with friends who think they know each other!'] },
 };
+Object.assign(INFO, {
+  cluelink: { emblem: '🔗', name: 'Clue Link', team: true, how: [
+    'Play in teams. Each round, one player per team sees a secret word. Every team gets the same word.',
+    'That player types one-word clues. Teammates type guesses until someone gets it.',
+    'Faster and with fewer clues scores more, and the first team to get it earns a bonus.',
+    'The clue-giver changes every round. Clues that are too close to the word are refused!'] },
+  twinminds: { emblem: '👯', name: 'Twin Minds', team: true, how: [
+    'Play in teams. A prompt appears, like "Something you buy at a sari-sari store".',
+    'Everyone answers on their own. Don\'t look at your teammates!',
+    'Your team scores 100 points for each player in its biggest matching answer, plus 150 if the whole team matches.',
+    'How well does your barkada really know each other?'] },
+  splitclues: { emblem: '🧩', name: 'Split Clues', team: true, how: [
+    'Play in teams. Each team must crack a 4-digit vault code.',
+    'Every teammate sees different clues. Nobody can solve it alone, so share your clues by talking or in the team chat.',
+    'Any teammate can type the code. A wrong code locks your vault for 3 seconds and costs a few points.',
+    'The faster your team opens its vault compared to the others, the more you score.'] },
+  triviarace: { emblem: '🏁', name: 'Team Trivia Race', team: true, how: [
+    'Play in teams. Every team has a car on the same track.',
+    'A trivia question appears and everyone answers on their own phone.',
+    'Your car moves forward by the share of your team that got it right, with a boost when everyone does.',
+    'The first team across the finish line wins!'] },
+});
 const LABELS = {
+  teamSize: 'Team size', teamPick: 'Teams', length: 'Track length',
   rounds: 'Rounds', laps: 'Clue laps', drawTime: 'Drawing time', steps: 'Passes per chain', perPlayer: 'Questions each', items: 'Answers to guess',
 };
-const optLabel = (k, v) => (v === 'auto' ? 'Auto' : v === 'all' ? (k === 'steps' ? 'Everyone' : 'All') : k === 'drawTime' ? v + 's' : String(v));
+const optLabel = (k, v) => k === 'teamSize' ? { 2: 'Duos', 3: 'Trios', 4: 'Squads of 4' }[v] : k === 'teamPick' ? { shuffle: 'Shuffle', pick: 'Pick teams' }[v] : k === 'length' ? v[0].toUpperCase() + v.slice(1) : (v === 'auto' ? 'Auto' : v === 'all' ? (k === 'steps' ? 'Everyone' : 'All') : k === 'drawTime' ? v + 's' : String(v));
 
 const sfx = {
   phase: () => { Party.tone(523, 0.1, 'triangle', 0.06); Party.tone(784, 0.14, 'triangle', 0.06, 0.08); },
@@ -59,30 +82,38 @@ function onState(v, prev) {
   document.title = `${v.title} · Haste Casino`;
   $('plRound').textContent = v.phase === 'lobby' ? 'Lobby' : v.phase === 'final' ? 'Results' : roundLabel(v);
   const key = keyOf(v);
-  if (key !== stageKey) {
+  const typing = document.activeElement && document.activeElement.matches('.tm-name');
+  if (key !== stageKey && !(typing && (v.phase === 'lobby' || v.phase === 'final') && prev && prev.phase === v.phase)) {
     stageKey = key;
     render();
     if (prev && prev.phase !== v.phase) (v.phase === 'reveal' || v.phase === 'replay') ? sfx.reveal() : v.phase !== 'final' && sfx.phase();
   } else update();
   if (prev && prev.phase !== 'final' && v.phase === 'final' && v.result) {
     const st = v.result.standings, w = st.filter(s => s.place === 1);
-    Party.announce({ small: `${v.title} champion`, name: v.result.winners.length ? w.map(s => s.name).join(' & ') : '', sub: v.result.winners.length ? `${st[0].score} points` : '', mine: v.result.winners.includes(v.me.id) });
+    const champTeam = v.result.teams && v.result.teams[0];
+    if (champTeam) Party.announce({ small: `${v.title} champions`, name: v.result.winners.length ? champTeam.name : '', sub: v.result.winners.length ? w.map(s => s.name).join(', ') : '', mine: v.result.winners.includes(v.me.id) });
+    else Party.announce({ small: `${v.title} champion`, name: v.result.winners.length ? w.map(s => s.name).join(' & ') : '', sub: v.result.winners.length ? `${st[0].score} points` : '', mine: v.result.winners.includes(v.me.id) });
   }
 }
 function roundLabel(v) {
   if (v.type === 'telephone') return v.phase === 'replay' ? `Chain ${v.rp.chain + 1}/${v.chainsN}` : `Pass ${v.step + 1}/${v.steps}`;
   if (v.type === 'whosaid') return v.phase === 'answer' ? 'Answering' : `Answer ${v.round}/${v.rounds}`;
+  if (v.type === 'triviarace') return `Question ${v.round}`;
   return `Round ${v.round}/${v.rounds}`;
 }
 // The screen is rebuilt only when this changes; smaller changes (who is done, scores) update in place.
 function keyOf(v) {
   const k = [v.phase, v.round];
-  if (v.phase === 'lobby' || v.phase === 'final') return k.join('|') + '|' + JSON.stringify(v.settings) + (v.type === 'caption' ? '|' + (v.images || []).join(',') : '');
+  if (v.phase === 'lobby' || v.phase === 'final') return k.join('|') + '|' + JSON.stringify(v.settings) + '|' + JSON.stringify(v.teams || '') + (v.type === 'caption' ? '|' + (v.images || []).join(',') : '');
   if (v.type === 'oddone') k.push(v.turnNo, v.myVote, v.wordOptions ? 1 : 0);
   if (v.type === 'telephone') k.push(v.step, v.task && v.task.submitted, v.rp && `${v.rp.chain}.${v.rp.idx}`);
   if (['fib', 'caption'].includes(v.type)) k.push(v.myText != null, v.myPick);
   if (v.type === 'hive') k.push(v.myText != null, v.groups && v.groups.map(g => g.n).join(','));
   if (v.type === 'whosaid') k.push(!!v.mine, v.myGuess);
+  if (v.type === 'cluelink') k.push(!!v.word, v.isGiver);
+  if (v.type === 'twinminds') k.push(v.myText != null);
+  if (v.type === 'splitclues') k.push(!!v.code);
+  if (v.type === 'triviarace') k.push(v.myAnswer);
   return k.join('|');
 }
 
@@ -98,7 +129,7 @@ function render() {
         ${S.isHost && (S.phase === 'reveal' || S.phase === 'replay') ? '<button class="btn" id="plNext">Next ➜</button>' : ''}</div>
       <div class="pl-card glass" id="plCard">${(VIEWS[S.type] || (() => ''))()}</div>
     </section>
-    <aside class="pl-side glass"><h3>Players</h3><div id="plPlayers"></div></aside>
+    <aside class="pl-side glass"><h3>${S.teams ? 'Teams' : 'Players'}</h3><div id="plPlayers"></div></aside>
   </div>`;
   if ($('plNext')) $('plNext').onclick = () => act('next');
   bindCard();
@@ -108,6 +139,12 @@ function update() {
   if (S.phase === 'lobby') { const c = $('plChips'); if (c) c.innerHTML = chipsHTML(); const b = $('startBtn'); if (b) b.disabled = S.players.filter(p => p.connected).length < S.min; return; }
   if (S.phase === 'final') return;
   const done = new Set(doneList()), wait = waiting();
+  if (S.teams) {
+    $('plPlayers').innerHTML = Party.teamBoardHTML(S.teams, S.tscore, S.tgains, ['reveal', 'show'].includes(S.phase));
+    const bar = $('plBar'); if (bar) bar.innerHTML = barText(wait);
+    (LIVE[S.type] || (() => {}))();
+    return;
+  }
   $('plPlayers').innerHTML = [...S.players].filter(p => p.playing || p.score).sort((a, b) => b.score - a.score).map((p, i) => `<div class="sk-p ${p.id === S.me.id ? 'me' : ''} ${done.has(p.id) ? 'got' : ''} ${p.connected ? '' : 'off'}">
       <span class="rk">#${i + 1}</span>${avatar(p)}<b>${esc(p.name)}</b>${S.gains[p.id] && showGains() ? `<i class="pl-gain">+${S.gains[p.id]}</i>` : ''}<span class="sc">${p.score}</span>${done.has(p.id) ? '<i class="sk-tag">✓</i>' : ''}
       ${S.isHost && p.id !== S.me.id ? `<button class="x" data-kick="${esc(p.id)}" title="Remove">×</button>` : ''}</div>`).join('')
@@ -130,6 +167,7 @@ function doneList() {
   if (t === 'oddone') return [];
   if (t === 'telephone') return ['write', 'draw', 'guess'].includes(ph) ? S.done : [];
   if (t === 'whosaid') return ph === 'answer' ? S.answered : [];
+  if (t === 'triviarace') return ph === 'ask' ? S.answered || [] : [];
   if (ph === 'write') return S.written || [];
   return [];
 }
@@ -149,6 +187,12 @@ function barText(wait) {
     const got = Math.min(n || 0, total);
     return `<b>${got} of ${total} ${ph === 'vote' ? 'votes' : 'guesses'} in</b><small>${got >= total ? 'Everyone is done!' : 'Waiting for the rest…'}</small>`;
   }
+  if (S.type === 'cluelink' || S.type === 'splitclues') {
+    if (ph === 'reveal') return `<b>Round results</b><small>${S.isHost ? 'Tap Next when everyone is ready' : 'Next round coming up…'}</small>`;
+    const solved = Object.keys(S.solved || {}).length, total = S.teams.list.length;
+    return `<b>${solved} of ${total} teams ${S.type === 'cluelink' ? 'got the word' : 'opened their vault'}</b><small>${S.type === 'cluelink' ? (S.isGiver ? 'You are giving the clues' : 'Guess the word your teammate is hinting at') : 'Share your clues with your team!'}</small>`;
+  }
+  if (S.type === 'triviarace' && ph === 'show') return `<b>The cars move!</b><small>First to ${S.goal} wins</small>`;
   const n = wait.length;
   const what = { write: 'writing', draw: 'drawing', guess: 'guessing', vote: 'voting', answer: 'answering' }[ph] || 'playing';
   return `<b>${n ? `Waiting for ${n} player${n === 1 ? '' : 's'}` : 'Everyone is done!'}</b><small>${n && n <= 4 ? wait.map(p => esc(p.name)).join(', ') + ' still ' + what : ''}</small>`;
@@ -284,7 +328,94 @@ const VIEWS = {
     const right = (S.guesses || []).filter(([, b]) => b === it.by).map(([a]) => pName(a));
     return `${card}<div class="pl-reveal good">${avatar(pOf(it.by), 'big')}<small>It was</small><h2>${esc(it.name)}</h2><p>${right.length ? `Guessed by ${right.map(esc).join(', ')}` : 'Nobody guessed it!'}</p></div>${gainsLine()}`;
   },
+  cluelink() {
+    const T = S.teams, mine = T && T.mine, solved = S.solved || {};
+    if (S.phase === 'play') {
+      if (mine == null) return watchHTML() + '<div class="pl-big">🔗 Teams are linking up…</div>';
+      const top = S.isGiver
+        ? `<div class="pl-role"><small>You give the clues. Your word is</small><b>${esc(S.word)}</b><span>One word per clue. Don't say the word or part of it!</span></div>`
+        : solved[mine] ? `<div class="pl-role good"><small>Your team got it!</small><b>${esc(S.word)}</b><span>Waiting for the other teams…</span></div>`
+        : `<div class="pl-role"><small>${esc(pName(S.giver))} is giving the clues</small><b>❓ ❓ ❓</b><span>Type your guesses. Any teammate can get it.</span></div>`;
+      const box = solved[mine] ? '' : S.isGiver ? inputHTML('One-word clue…', 30, 'Give clue') : inputHTML('Your guess…', 30, 'Guess');
+      return `${top}<div class="tm-feed" id="tmFeed">${feedHTML()}</div>${box}`;
+    }
+    if (S.phase === 'reveal') return `<div class="pl-role"><small>The word was</small><b>${esc(S.word)}</b></div>${teamGainsLine()}
+      <div class="pl-results">${(S.feeds || []).map(f => { const t = teamOf(f.i), sv = solved[f.i]; return `<div class="pl-res ${sv ? 'truth' : ''}" style="--tc:${t.color}">
+        <div><b>${t.emoji} ${esc(t.name)}</b><small>${esc(f.giver)}'s clues: ${f.clues.length ? f.clues.map(esc).join(', ') : 'none'}</small></div>
+        <span>${sv ? `✅ ${(sv.at / 1000).toFixed(0)}s · +${sv.pts}` : '❌'}</span></div>`; }).join('')}</div>`;
+    return '';
+  },
+
+  twinminds() {
+    const pr = `<div class="pl-q big">${esc(S.prompt || '')}</div>`;
+    if (S.phase === 'write') return `${watchHTML()}${pr}${S.teams.mine == null ? '' : S.myText != null ? sentHTML('Your answer', S.myText) : `${inputHTML('What will your teammates write?', 30, 'Lock in')}<p class="muted small">Don't peek at your teammates! Match them without talking.</p>`}`;
+    if (S.phase === 'reveal') return `${pr}${teamGainsLine()}<div class="pl-results">${(S.answers || []).map(a => { const t = teamOf(a.i); return `<div class="pl-res ${a.best >= 2 ? 'truth' : ''}" style="--tc:${t.color}">
+        <div><b>${t.emoji} ${esc(t.name)}${a.all ? ' · 🎯 All matched!' : ''}</b><small>${a.list.map(x => `${esc(x.name)}: <i>${esc(x.text || '—')}</i>`).join(' · ')}</small></div>
+        <span>${a.best >= 2 ? `${a.best} matched` : 'No match'}</span></div>`; }).join('')}</div>`;
+    return '';
+  },
+
+  splitclues() {
+    const T = S.teams, mine = T && T.mine, solved = S.solved || {};
+    if (S.phase === 'play') {
+      if (mine == null) return watchHTML() + '<div class="pl-big">🧩 Teams are cracking their vaults…</div>';
+      const hand = `<div class="tm-hand"><h4>🔎 Your clues <small>(only you can see these)</small></h4><ol>${S.hand.map(c => `<li>${esc(c)}</li>`).join('')}</ol>
+        ${S.mates.length ? `<p class="muted small">${S.mates.map(m => `${esc(m.name)} has ${m.n} clue${m.n === 1 ? '' : 's'}`).join(' · ')}</p>` : ''}</div>`;
+      const vault = solved[mine] ? `<div class="pl-role good"><small>Vault open!</small><b>🔓 ${esc(S.code || '')}</b><span>Waiting for the other teams…</span></div>`
+        : `<form class="tm-vault" id="tmVault" autocomplete="off"><label>🔐 Vault code</label><input id="tmCode" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="0000"><button class="btn primary" id="tmOpen">Open</button></form><p class="muted small" id="tmLock"></p>`;
+      return `${hand}${vault}<h4 class="pl-h">💬 Team chat</h4><div class="tm-feed" id="tmFeed">${feedHTML()}</div>${solved[mine] ? '' : inputHTML('Share a clue with your team…', 120, 'Send')}`;
+    }
+    if (S.phase === 'reveal') return `${teamGainsLine()}<div class="pl-results">${(S.codes || []).map(c => { const t = teamOf(c.i), sv = solved[c.i]; return `<div class="pl-res ${sv ? 'truth' : ''}" style="--tc:${t.color}">
+        <div><b>${t.emoji} ${esc(t.name)}</b><small>Code: ${esc(c.code.join ? c.code.join('') : String(c.code))}</small></div>
+        <span>${sv ? `🔓 ${ord(sv.order + 1)} · ${(sv.at / 1000).toFixed(0)}s · +${sv.pts}` : '🔒'}</span></div>`; }).join('')}</div>`;
+    return '';
+  },
+
+  triviarace() {
+    const q = S.q, show = S.phase === 'show';
+    const track = `<div class="tm-track">${S.teams.list.map(t => { const pos = S.pos[t.i] || 0, mv = S.moved[t.i] || 0; return `<div class="tm-lane ${S.teams.mine === t.i ? 'mine' : ''}" style="--tc:${t.color};--p:${Math.min(1, pos / S.goal).toFixed(3)}">
+      <span class="tm-lane-name">${t.emoji} ${esc(t.name)}</span><span class="tm-car">🏎️</span>${show && mv ? `<span class="tm-mv">+${mv}</span>` : ''}<span class="tm-flag">🏁</span></div>`; }).join('')}</div>`;
+    if (!q) return track;
+    const opts = `<div class="pl-opts col">${q.options.map((o, i) => `<button class="btn pl-opt ${S.myAnswer === i ? 'on' : ''} ${show && i === q.answer ? 'right' : ''} ${show && S.myAnswer === i && i !== q.answer ? 'wrong' : ''}" ${show || S.myAnswer != null || S.teams.mine == null ? 'disabled' : `data-ans="${i}"`}>${'ABCD'[i]}. ${esc(o)}</button>`).join('')}</div>`;
+    return `${watchHTML()}${track}<div class="pl-q">${esc(q.text)}</div>${opts}${show ? `<p class="muted small center">${(S.right || []).includes(S.me.id) ? '✅ You got it!' : S.myAnswer == null ? 'You didn\'t answer.' : '❌ Not this time.'}</p>` : ''}`;
+  },
 };
+const teamOf = i => (S.teams && S.teams.list.find(t => t.i === i)) || { name: 'Team', emoji: '', color: '#888' };
+const teamGainsLine = () => { const g = S.teams && S.tgains && S.tgains[S.teams.mine]; return g ? `<div class="pl-you-got">+${g} points for your team!</div>` : ''; };
+function feedHTML() {
+  const f = S.feed || [];
+  if (!f.length) return `<p class="muted small">${S.type === 'cluelink' ? (S.isGiver ? 'Give your first clue!' : 'Waiting for the first clue…') : 'Say what your clues are. Talk or type here.'}</p>`;
+  return f.map(x => {
+    const who = esc(pName(x.by)), me = x.by === S.me.id ? 'me' : '';
+    if (x.kind === 'clue') return `<div class="tm-msg clue ${me}"><b>💡 ${who}</b><span>${esc(x.text)}</span></div>`;
+    if (x.kind === 'guess') return `<div class="tm-msg guess ${me} ${x.ok ? 'ok' : ''}"><b>${who}</b><span>${x.ok ? '✅ ' : ''}${esc(x.text)}</span></div>`;
+    if (x.kind === 'open') return `<div class="tm-msg guess ok"><b>${who}</b><span>🔓 ${esc(x.text)} opened the vault!</span></div>`;
+    if (x.kind === 'wrong') return `<div class="tm-msg guess"><b>${who}</b><span>🔒 ${esc(x.text)} is wrong</span></div>`;
+    return `<div class="tm-msg ${me}"><b>${who}</b><span>${esc(x.text)}</span></div>`;
+  }).join('');
+}
+// Parts that change without redrawing the card (so a half-typed message is kept).
+let feedSeen = '';
+const LIVE = {
+  cluelink: liveFeed,
+  splitclues() {
+    liveFeed();
+    const l = $('tmLock'), b = $('tmOpen');
+    const tries = S.wrong ? `${S.wrong} wrong tr${S.wrong === 1 ? 'y' : 'ies'} so far (−20 points each)` : '';
+    if (l) l.textContent = S.locked > 0 ? '🔒 Wrong code! Try again in a moment…' : tries;
+    if (b && S.locked > 0) { b.disabled = true; clearTimeout(LIVE.t); LIVE.t = setTimeout(() => { b.disabled = false; if (l) l.textContent = tries; }, S.locked); }
+  },
+};
+function liveFeed() {
+  const el = $('tmFeed'); if (!el) return;
+  const k = JSON.stringify(S.feed);
+  if (k === feedSeen && el.childElementCount) return;
+  const fresh = S.feed && feedSeen && S.feed.length > JSON.parse(feedSeen || '[]').length;
+  feedSeen = k;
+  el.innerHTML = feedHTML();
+  el.scrollTop = el.scrollHeight;
+  if (fresh) { const last = S.feed[S.feed.length - 1]; if (last.by !== S.me.id) (last.ok || last.kind === 'open' ? sfx.send : sfx.tick)(); }
+}
 function entryHTML(chain, e, fresh, still) {
   const like = still ? (e.likes ? `<span class="pl-likes">👍 ${e.likes}</span>` : '') : e.mine ? '' : `<button class="pl-like ${e.liked ? 'on' : ''}" ${e.liked ? 'disabled' : `data-like="${chain}:${e.idx}"`}>👍 ${e.likes || ''}</button>`;
   return `<div class="pl-entry ${fresh ? 'fresh' : ''}" data-entry="${chain}:${e.idx}"><div class="pl-entry-by">${avatar(pOf(e.by))}<b>${esc(e.name)}</b><small>${e.idx === 0 ? 'wrote' : e.kind === 'draw' ? 'drew' : 'guessed'}</small>${like}${!still && e.mine && e.likes ? `<span class="pl-likes">👍 ${e.likes}</span>` : ''}</div>
@@ -305,6 +436,15 @@ const BINDS = {
   fib() { bindForm(t => act('write', t)); },
   caption() { bindForm(t => act('write', t)); },
   hive() { bindForm(t => act('write', t)); },
+  cluelink() { feedSeen = ''; liveFeed(); bindForm(t => { act(S.isGiver ? 'clue' : 'guess', t); $('plInput').value = ''; }); },
+  twinminds() { bindForm(t => act('write', t)); },
+  splitclues() {
+    feedSeen = ''; LIVE.splitclues();
+    bindForm(t => { act('say', t); $('plInput').value = ''; });
+    const f = $('tmVault');
+    if (f) f.onsubmit = e => { e.preventDefault(); const c = $('tmCode').value.trim(); if (!/^\d{4}$/.test(c)) return Party.toast('The code is 4 digits'); act('code', c); $('tmCode').value = ''; };
+  },
+  triviarace() { $('plCard').querySelectorAll('[data-ans]').forEach(b => b.onclick = () => { act('answer', +b.dataset.ans); sfx.send(); }); },
   whosaid() {
     const f = $('plAnswers');
     if (f) f.onsubmit = e => { e.preventDefault(); const list = [...f.querySelectorAll('input')].map(i => i.value.trim()); if (!list.some(Boolean)) return Party.toast('Answer at least one question'); act('answers', list); sfx.send(); };
@@ -317,7 +457,7 @@ function chipsHTML() {
 }
 function settingsHTML() {
   const dis = S.isHost ? '' : 'disabled';
-  return `<div class="sk-set">${Object.entries(S.options).map(([k, vals]) => `<h3>${LABELS[k] || k}</h3><div class="seg rc-seg">${[...vals].sort((a, b) => (typeof a === 'number') - (typeof b === 'number') || (a > b) - (a < b)).map(val => `<button data-set="${k}" data-val="${val}" class="${String(S.settings[k]) === String(val) ? 'on' : ''}" ${dis}>${optLabel(k, val)}</button>`).join('')}</div>`).join('')}
+  return `<div class="sk-set">${Object.entries(S.options).map(([k, vals]) => `<h3>${LABELS[k] || k}</h3><div class="seg rc-seg">${(vals.every(x => typeof x === 'number' || x === 'auto' || x === 'all') ? [...vals].sort((a, b) => (typeof a === 'number') - (typeof b === 'number') || (a > b) - (a < b)) : vals).map(val => `<button data-set="${k}" data-val="${val}" class="${String(S.settings[k]) === String(val) ? 'on' : ''}" ${dis}>${optLabel(k, val)}</button>`).join('')}</div>`).join('')}
     ${S.isHost ? '' : '<p class="muted small">The host picks these.</p>'}</div>`;
 }
 function picturesHTML() {
@@ -341,6 +481,7 @@ function lobbyHTML() {
       <div class="qz-pcount"><b>${S.players.length}</b> / ${S.settings.maxPlayers} players</div>
       <div class="qz-chips" id="plChips">${chipsHTML()}</div>
       ${settingsHTML()}
+      ${Party.teamsHTML(S.teams)}
       ${S.isHost ? `<button class="btn primary wide shine" id="startBtn" ${S.players.filter(p => p.connected).length < S.min ? 'disabled' : ''}>${info.emblem} Start the game</button>
         ${S.players.length < S.min ? `<p class="muted small">You need at least ${S.min} players. Send the invite link!</p>` : ''}` : '<p class="muted">Waiting for the host to start…</p>'}
     </div></div>`;
@@ -351,6 +492,7 @@ function bindLobby() {
   st.querySelectorAll('[data-unimg]').forEach(b => b.onclick = () => act('unimg', b.dataset.unimg));
   st.querySelectorAll('[data-like]').forEach(b => b.onclick = () => { const [chain, idx] = b.dataset.like.split(':').map(Number); act('like', { chain, idx }); });
   if ($('startBtn')) $('startBtn').onclick = () => Party.emit('host:start');
+  Party.bindTeams(st, (a, v) => act(a, v));
   const f = $('plFiles');
   if (f) f.onchange = async () => {
     for (const file of [...f.files].slice(0, 20)) {
@@ -379,7 +521,9 @@ function shrink(file) {
 }
 function finalHTML() {
   const r = S.result, st = r.standings, badges = S.badges || {}, mine = st.find(s => s.id === S.me.id), b = mine && badges[mine.id], won = r.winners.includes(S.me.id);
-  const champ = r.winners.length ? `<div class="qz-champ"><div class="crown">👑</div><small>${esc(S.title)} champion</small><h2>${esc(st.filter(s => s.place === 1).map(s => s.name).join(' & '))}</h2><span>${st[0].score} points</span></div>` : '<div class="qz-champ none"><h2>No winner this time</h2></div>';
+  const tw = r.teams && r.teams[0];
+  const champ = tw && r.winners.length ? `<div class="qz-champ" style="--tc:${tw.color}"><div class="crown">👑</div><small>${esc(S.title)} champions</small><h2>${r.teams.filter(t => t.place === 1).map(t => `${t.emoji} ${esc(t.name)}`).join(' & ')}</h2><span>${esc(r.teams.filter(t => t.place === 1).map(t => t.members.map(m => pName(m)).join(', ')).join(' · '))}${S.type === "triviarace" ? "" : ` · ${tw.score} points`}</span></div>`
+    : r.winners.length ? `<div class="qz-champ"><div class="crown">👑</div><small>${esc(S.title)} champion</small><h2>${esc(st.filter(s => s.place === 1).map(s => s.name).join(' & '))}</h2><span>${st[0].score} points</span></div>` : '<div class="qz-champ none"><h2>No winner this time</h2></div>';
   const album = S.type === 'telephone' && S.chains ? `<div class="glass pl-album"><h3>📖 All the chains</h3>${S.chains.map(ch => `<div class="pl-album-chain"><h4>${esc(ch.owner)}'s chain</h4><div class="pl-chain row">${ch.entries.map(e => entryHTML(ch.chain, e, false, true)).join('')}</div></div>`).join('')}</div>` : '';
   return `<div class="qz-final">
     ${champ}
@@ -389,7 +533,8 @@ function finalHTML() {
       ${b && b.promoted ? `<div class="qz-promo">⬆ New title unlocked: <b>${esc(b.promoted)}</b></div>` : ''}</div>` : ''}
     <div class="rc-again">${S.isHost ? `<button class="btn primary shine" id="startBtn">${INFO[S.type].emblem} Play again</button>` : '<p class="muted">Waiting for the host to start a new game…</p>'}</div>
     ${album}
-    ${S.isHost ? `<div class="glass rc-host-set">${settingsHTML()}${picturesHTML()}</div>` : ''}
+    ${Party.teamResultsHTML(r, S.me.id)}
+    ${S.isHost ? `<div class="glass rc-host-set">${settingsHTML()}${picturesHTML()}${Party.teamsHTML(S.teams)}</div>` : S.teams && S.teams.mode === 'pick' ? `<div class="glass rc-host-set">${Party.teamsHTML(S.teams)}</div>` : ''}
     <div class="glass qz-results"><h3>Final scores</h3><table class="qz-table"><thead><tr><th>#</th><th>Player</th><th>Points</th></tr></thead><tbody>
       ${st.map(x => `<tr class="${x.id === S.me.id ? 'me' : ''}"><td>${x.place <= 3 && x.score > 0 ? MEDAL[x.place - 1] : x.place}</td><td>${avatar(x)} <b>${esc(x.name)}</b> ${titleChip(badges[x.id])}</td><td>${x.score}</td></tr>`).join('')}
       </tbody></table>

@@ -14,6 +14,7 @@ const { QuizGame } = require('./lib/quiz');
 const { RaceTable } = require('./lib/race');
 const { RoyaleGame } = require('./lib/royale');
 const { ParlorGame, MODES: PARLOR_MODES, makeParlor } = require('./lib/parlor');
+require('./lib/teamgames'); // adds the team games to the party game list
 const { DiceGame } = require('./lib/dice');
 
 const app = express();
