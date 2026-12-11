@@ -480,6 +480,7 @@ function lobbyHTML() {
       ${Party.inviteHTML()}
       <div class="qz-pcount"><b>${S.players.length}</b> / ${S.settings.maxPlayers} players</div>
       <div class="qz-chips" id="plChips">${chipsHTML()}</div>
+      <div id="botsBox"></div>
       ${settingsHTML()}
       ${Party.teamsHTML(S.teams)}
       ${S.isHost ? `<button class="btn primary wide shine" id="startBtn" ${S.players.filter(p => p.connected).length < S.min ? 'disabled' : ''}>${info.emblem} Start the game</button>
@@ -534,7 +535,7 @@ function finalHTML() {
     <div class="rc-again">${S.isHost ? `<button class="btn primary shine" id="startBtn">${INFO[S.type].emblem} Play again</button>` : '<p class="muted">Waiting for the host to start a new game…</p>'}</div>
     ${album}
     ${Party.teamResultsHTML(r, S.me.id)}
-    ${S.isHost ? `<div class="glass rc-host-set">${settingsHTML()}${picturesHTML()}${Party.teamsHTML(S.teams)}</div>` : S.teams && S.teams.mode === 'pick' ? `<div class="glass rc-host-set">${Party.teamsHTML(S.teams)}</div>` : ''}
+    ${S.isHost ? `<div class="glass rc-host-set">${settingsHTML()}<div id="botsBox"></div>${picturesHTML()}${Party.teamsHTML(S.teams)}</div>` : S.teams && S.teams.mode === 'pick' ? `<div class="glass rc-host-set">${Party.teamsHTML(S.teams)}</div>` : ''}
     <div class="glass qz-results"><h3>Final scores</h3><table class="qz-table"><thead><tr><th>#</th><th>Player</th><th>Points</th></tr></thead><tbody>
       ${st.map(x => `<tr class="${x.id === S.me.id ? 'me' : ''}"><td>${x.place <= 3 && x.score > 0 ? MEDAL[x.place - 1] : x.place}</td><td>${avatar(x)} <b>${esc(x.name)}</b> ${titleChip(badges[x.id])}</td><td>${x.score}</td></tr>`).join('')}
       </tbody></table>
@@ -561,5 +562,5 @@ Party.kickHandler();
   let info = {};
   try { info = await (await fetch(`/api/quiz/${encodeURIComponent(Party.gameId)}/info`)).json(); } catch {}
   const it = INFO[info.type] || { emblem: '🎉', name: 'Party Games' };
-  Party.boot({ name: it.name, emblem: it.emblem, stage: () => $('stage'), onState });
+  Party.boot({ name: it.name, emblem: it.emblem, stage: () => $('stage'), onState: (v, p) => { onState(v, p); BotsUI.mount($('botsBox'), v.botInfo, v.isHost, Party.socket); } });
 })();

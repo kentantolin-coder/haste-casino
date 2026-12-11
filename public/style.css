@@ -1718,3 +1718,7 @@ body[data-cards="huge"] { --cs: 1.2; }
 .sk-treveal small { color: var(--muted); }
 .tm-board { text-align: left; }
 .tm-board .tm-who { flex: 1; min-width: 0; }
+.bt-box { margin-top: 10px; display: grid; gap: 8px; }
+.bt-box h3 { margin: 4px 0 0; }
+.bt-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.bt-btns .btn { padding: 6px 12px; font-size: 13px; }

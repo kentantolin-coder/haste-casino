@@ -14,7 +14,8 @@ const { QuizGame } = require('./lib/quiz');
 const { RaceTable } = require('./lib/race');
 const { RoyaleGame } = require('./lib/royale');
 const { ParlorGame, MODES: PARLOR_MODES, makeParlor } = require('./lib/parlor');
-require('./lib/teamgames'); // adds the team games to the party game list
+require('./lib/teamgames');
+require('./lib/bot-brains'); // bots for the games without their own // adds the team games to the party game list
 const { DiceGame } = require('./lib/dice');
 
 const app = express();
@@ -167,6 +168,7 @@ function broadcast(g) {
       if (!sock) continue;
       const v = g.viewFor(sock.data.playerId);
       if (badges) { v.badges = badges; v.counted = g.counted; }
+      if (g.brain) v.botInfo = g.botsInfo();
       sock.emit('state', v);
     }
     return;
@@ -368,6 +370,14 @@ io.on('connection', socket => {
   });
 
   // ----- host controls -----
+  // bots for the games without their own controls (host only)
+  socket.on('bots', d => run(host(g => {
+    if (!g.brain || !d || typeof d !== 'object') return null;
+    if (typeof d.skill === 'string') g.setBotSkill(d.skill);
+    if (d.clear) return g.removeBots();
+    if (d.add) return g.addBots(d.add);
+    return null;
+  })));
   // team modes of existing games (duos, trios, squads)
   socket.on('tm:tset', st => run(host(g => (g.teams && g.setTeams && st && typeof st === 'object' ? g.setTeams(st) : null))));
   socket.on('tm:tpick', i => run(g => (g.teams && g.teamPick ? g.teamPick(pid(), i) : null)));

@@ -109,7 +109,7 @@ function connect(name) {
   socket.on('connect', () => socket.emit('join', { gameId, playerId: pid, name }));
   socket.on('notfound', () => { $('panel').innerHTML = '<div class="qz-card qz-center"><h1>Race not found</h1><a class="btn primary" href="/">Back to the lobby</a></div>'; });
   socket.on('toast', msg => { if (/full/i.test(msg)) { joinError = msg; delete localStorage[joinedKey]; } toast(msg); });
-  socket.on('state', v => { offset = v.serverTime - Date.now(); onState(v); });
+  socket.on('state', v => { offset = v.serverTime - Date.now(); onState(v); BotsUI.mount($('botsBox'), v.botInfo, v.isHost, socket); });
   socket.on('race:pos', m => onPositions(m));
 }
 
@@ -812,6 +812,7 @@ function lobbyHTML(v) {
       <div class="qz-chips" id="rcPlayers">${playersHTML(v)}</div>
       ${settingsHTML(v)}
       <div id="rcTeams">${teamsLobbyHTML(v)}</div>
+      <div id="botsBox"></div>
       ${v.isHost ? `<button class="btn primary wide shine" id="startBtn">${startLabel(v)}</button>` : '<p class="muted">Waiting for the host to start…</p>'}
     </div></div>`;
 }
@@ -877,7 +878,7 @@ function relayResultsHTML(v) {
       ${b && b.promoted ? `<div class="qz-promo">⬆ New title unlocked: <b>${esc(b.promoted)}</b></div>` : ''}</div>` : ''}
     <div class="rc-again">${v.isHost ? '<button class="btn primary shine" id="startBtn">🏃 New relay</button>' : '<p class="muted">Waiting for the host to start the next one…</p>'}</div>
     <div class="glass qz-results"><h3>Relay results (total time)</h3>${relayBoardHTML(v)}</div>
-    ${v.isHost || (v.teams.mode === 'pick') ? `<div class="glass rc-host-set">${v.isHost ? settingsHTML(v) : ''}<div id="rcTeams">${teamsLobbyHTML(v)}</div></div>` : ''}
+    ${v.isHost || (v.teams.mode === 'pick') ? `<div class="glass rc-host-set">${v.isHost ? settingsHTML(v) + '<div id="botsBox"></div>' : ''}<div id="rcTeams">${teamsLobbyHTML(v)}</div></div>` : ''}
     <div class="rc-look-wrap"><h3>Change your hero</h3>${heroesHTML(v)}</div>
     <p class="muted small">${v.counted ? 'Relay wins go to every member of the winning team in the Hero Dash Hall of Fame.' : ''} <a href="/leaderboard#race" target="_blank">🏆 Hall of Fame</a></p>
   </div>`;
@@ -913,7 +914,7 @@ function resultsHTML(v) {
       <div class="qz-mine-sub">${multi ? `${mine.points} pts · ${mine.wins} race win${mine.wins === 1 ? '' : 's'}` : mine.time != null ? secs(mine.time) : 'Did not finish'}${b ? ' · ' + titleChip(b) : ''}</div>
       ${b && b.promoted ? `<div class="qz-promo">⬆ New title unlocked: <b>${esc(b.promoted)}</b></div>` : ''}</div>` : ''}
     <div class="rc-again">${v.isHost ? `<button class="btn primary shine" id="startBtn">⚔️ ${multi ? 'New series' : 'Race again'}</button>` : '<p class="muted">Waiting for the host to start the next one…</p>'}</div>
-    ${v.isHost ? `<div class="glass rc-host-set">${settingsHTML(v)}</div>` : ''}
+    ${v.isHost ? `<div class="glass rc-host-set">${settingsHTML(v)}<div id="botsBox"></div></div>` : ''}
     ${look}
     ${multi ? `<div class="glass qz-results"><h3>Final standings</h3>${seriesTable(v, st, badges)}</div>` : ''}
     <div class="glass qz-results"><h3>${multi ? `Race ${rr.race} results` : 'Results'}</h3>${multi ? raceTable(v, rr, true) : raceTable(v, rr, false)}

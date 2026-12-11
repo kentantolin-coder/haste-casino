@@ -72,3 +72,32 @@ window.TeamsUI = (() => {
   };
   return { settingsHTML, teamsHTML, boardHTML, bind, socketSend, resultsHTML, champHTML, tagHTML };
 })();
+
+// The host's "Play with bots" panel, shared by the games whose bots run on lib/botkit.js.
+// info: the view's botInfo { n, skill, max, room, allowed, editable }
+window.BotsUI = (() => {
+  const SK = [['easy', '😊 Easy'], ['normal', '😐 Normal'], ['hard', '😈 Hard']];
+  function html(info, isHost, note = 'Bots play along and fill the room. They never count toward the Hall of Fame. Tap × on a bot to remove it.') {
+    if (!info || !info.allowed) return '';
+    const name = { easy: 'easy', normal: 'normal', hard: 'hard' }[info.skill];
+    if (!isHost) return info.n ? `<p class="muted small bt-line">🤖 ${info.n} bot${info.n > 1 ? 's' : ''} playing (${name}).</p>` : '';
+    const room = info.max - info.room, off = !info.editable;
+    return `<div class="bt-box"><h3>🤖 Play with bots <small class="muted">${info.n} in the room</small></h3>
+      <div class="bt-btns"><button type="button" class="btn" data-bots="1" ${room < 1 || off ? 'disabled' : ''}>+1 bot</button><button type="button" class="btn" data-bots="5" ${room < 1 || off ? 'disabled' : ''}>+5</button>
+      <button type="button" class="btn" data-bots="${Math.max(1, room)}" ${room < 1 || off ? 'disabled' : ''}>Fill to ${info.max}</button><button type="button" class="btn" data-bots="clear" ${info.n && !off ? '' : 'disabled'}>Remove all</button></div>
+      <div class="seg rc-seg">${SK.map(([k, l]) => `<button type="button" data-botskill="${k}" class="${info.skill === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <p class="muted small">${off ? 'You can add or remove bots between games. ' : ''}${note}</p></div>`;
+  }
+  function bind(root, socket) {
+    root.querySelectorAll('[data-bots]').forEach(b => b.onclick = () => socket.emit('bots', b.dataset.bots === 'clear' ? { clear: true } : { add: +b.dataset.bots }));
+    root.querySelectorAll('[data-botskill]').forEach(b => b.onclick = () => socket.emit('bots', { skill: b.dataset.botskill }));
+  }
+  // fills el (if it is on the page) and keeps it current
+  function mount(el, info, isHost, socket) {
+    if (!el) return;
+    const k = JSON.stringify([info, isHost]);
+    if (el.dataset.k === k) return;
+    el.dataset.k = k; el.innerHTML = html(info, isHost); bind(el, socket);
+  }
+  return { html, bind, mount };
+})();

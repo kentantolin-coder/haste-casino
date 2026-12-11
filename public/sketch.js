@@ -245,6 +245,7 @@ function lobbyHTML(v) {
       <div class="qz-chips" id="skChips">${chipsHTML(v)}</div>
       ${settingsHTML(v)}
       <div id="skTeams">${teamsLobbyHTML(v)}</div>
+      <div id="botsBox"></div>
       ${v.isHost ? `<button class="btn primary wide shine" id="startBtn" ${v.players.filter(p => p.connected).length < 2 ? 'disabled' : ''}>🎨 Start the game</button>
         ${v.players.length < 2 ? '<p class="muted small">You need at least 2 players. Send the invite link!</p>' : ''}` : '<p class="muted">Waiting for the host to start…</p>'}
     </div></div>`;
@@ -295,7 +296,7 @@ function finalHTML(v) {
       <div class="qz-mine-sub">${mine.score} points${b ? ' · ' + titleChip(b) : ''}</div>
       ${b && b.promoted ? `<div class="qz-promo">⬆ New title unlocked: <b>${esc(b.promoted)}</b></div>` : ''}</div>` : ''}
     <div class="rc-again">${v.isHost ? '<button class="btn primary shine" id="startBtn">🎨 Play again</button>' : '<p class="muted">Waiting for the host to start a new game…</p>'}</div>
-    ${v.isHost ? `<div class="glass rc-host-set">${settingsHTML(v)}<div id="skTeams">${teamsLobbyHTML(v)}</div></div>` : v.teams && v.teams.on && v.teams.mode === 'pick' ? `<div class="glass rc-host-set"><div id="skTeams">${teamsLobbyHTML(v)}</div></div>` : ''}
+    ${v.isHost ? `<div class="glass rc-host-set">${settingsHTML(v)}<div id="botsBox"></div><div id="skTeams">${teamsLobbyHTML(v)}</div></div>` : v.teams && v.teams.on && v.teams.mode === 'pick' ? `<div class="glass rc-host-set"><div id="skTeams">${teamsLobbyHTML(v)}</div></div>` : ''}
     <div class="glass qz-results"><h3>Final scores</h3><table class="qz-table"><thead><tr><th>#</th><th>Player</th><th>Points</th></tr></thead><tbody>
       ${st.map(x => `<tr class="${x.id === v.me.id ? 'me' : ''}"><td>${x.place <= 3 && x.score > 0 ? MEDAL[x.place - 1] : x.place}</td><td>${avatar(x)} <b>${esc(x.name)}</b> ${titleChip(badges[x.id])}</td><td>${x.score}</td></tr>`).join('')}
       </tbody></table>
@@ -320,7 +321,7 @@ addEventListener('keydown', e => {
 
 Party.kickHandler();
 Party.boot({
-  name: 'Sketch Clash', emblem: '🎨', stage: () => $('stage'), onState,
+  name: 'Sketch Clash', emblem: '🎨', stage: () => $('stage'), onState: (v, p) => { onState(v, p); BotsUI.mount($('botsBox'), v.botInfo, v.isHost, Party.socket); },
   onEvent: {
     'sk:op': ({ turn, i, op }) => {
       if (turn !== curTurn) return;

@@ -9,7 +9,7 @@ const fmt = n => Number(n || 0).toLocaleString();
 const LETTERS = ['A', 'B', 'C', 'D'];
 const ord = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
 const hue = s => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
-const initials = n => String(n).trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase() || '?';
+const initials = n => { n = String(n).trim(); return n.startsWith('🤖') ? '🤖' : n.split(/\s+/).map(w => Array.from(w)[0] || '').slice(0, 2).join('').toUpperCase() || '?'; };
 
 let socket = null;
 let S = null;            // latest state
@@ -87,7 +87,7 @@ function connect(name) {
   socket.on('connect', () => socket.emit('join', { gameId, playerId: pid, name }));
   socket.on('notfound', () => { $('stage').innerHTML = `<div class="qz-card qz-center"><h1>Quiz not found</h1><a class="btn primary" href="/">Back to the lobby</a></div>`; });
   socket.on('toast', msg => { if (/full|removed/i.test(msg)) { joinError = msg; delete localStorage[joinedKey]; } toast(msg); });
-  socket.on('state', v => { offset = v.serverTime - Date.now(); render(v); });
+  socket.on('state', v => { offset = v.serverTime - Date.now(); render(v); BotsUI.mount($('botsBox'), v.botInfo, v.isHost, socket); });
 }
 const now = () => Date.now() + offset;
 
@@ -539,6 +539,7 @@ function mountEditor(v) {
       <div class="qz-pcount"><b id="sideCount">0</b> / ${v.maxPlayers} joined</div>
       <div class="qz-chips" id="sidePlayers"></div>
       <div id="sideTeams"></div>
+      <div id="botsBox"></div>
       <label class="qz-toggle"><input type="checkbox" id="autoIn" ${Q.auto ? 'checked' : ''}><span></span> Auto-advance after each question</label>
       <p class="qz-err" id="problem"></p>
       <button class="btn primary wide shine" id="startBtn">⚡ Start quiz</button>

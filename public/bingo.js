@@ -167,6 +167,7 @@ function lobbyHTML(v) {
       ${Party.inviteHTML()}
       <div class="qz-pcount"><b id="bgN">${v.players.length}</b> / ${v.settings.maxPlayers} players</div>
       <div class="qz-chips" id="bgPlayers">${chipsHTML(v)}</div>
+      <div id="botsBox"></div>
       ${settingsHTML(v)}
       ${v.isHost ? '<button class="btn primary wide shine" id="startBtn">🎱 Start the game</button>' : '<p class="muted">Waiting for the host to start…</p>'}
     </div>
@@ -183,7 +184,7 @@ function finalHTML(v) {
       <div class="qz-mine-sub">${mine.score} round win${mine.score === 1 ? '' : 's'}${b ? ' · ' + titleChip(b) : ''}</div>
       ${b && b.promoted ? `<div class="qz-promo">⬆ New title unlocked: <b>${esc(b.promoted)}</b></div>` : ''}</div>` : ''}
     <div class="rc-again">${v.isHost ? '<button class="btn primary shine" id="startBtn">🎱 Play again</button>' : '<p class="muted">Waiting for the host to start a new game…</p>'}</div>
-    ${v.isHost ? `<div class="glass rc-host-set">${settingsHTML(v)}</div>` : ''}
+    ${v.isHost ? `<div class="glass rc-host-set">${settingsHTML(v)}<div id="botsBox"></div></div>` : ''}
     <div class="glass qz-results"><h3>Standings</h3><table class="qz-table"><thead><tr><th>#</th><th>Player</th><th>Round wins</th></tr></thead><tbody>
       ${st.map(x => `<tr class="${x.id === v.me.id ? 'me' : ''}"><td>${x.place <= 3 && x.score > 0 ? MEDAL[x.place - 1] : x.place}</td><td>${avatar(x)} <b>${esc(x.name)}</b> ${titleChip(badges[x.id])}</td><td>${x.score}</td></tr>`).join('')}
       </tbody></table>
@@ -224,4 +225,4 @@ setInterval(() => {
 }, 100);
 
 Party.kickHandler();
-Party.boot({ name: 'Bingo Hall', emblem: '🎱', stage: () => $('stage'), onState });
+Party.boot({ name: 'Bingo Hall', emblem: '🎱', stage: () => $('stage'), onState: (v, p) => { onState(v, p); BotsUI.mount($('botsBox'), v.botInfo, v.isHost, Party.socket); } });

@@ -160,7 +160,7 @@ socket.on('bubble', ({ playerId, msg }) => {
 const seatOf = id => S ? S.seats.findIndex(p => p && p.id === id) : -1;
 
 const hue = s => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
-const initials = n => n.split(/\s+/).filter(Boolean).map(w => [...w][0]).join('').slice(0, 2).toUpperCase();
+const initials = n => n.startsWith('🤖') ? '🤖' : n.split(/\s+/).filter(Boolean).map(w => [...w][0]).join('').slice(0, 2).toUpperCase();
 
 // ================= chat, log, reactions =================
 let lastChat = 0, lastLog = 0;
