@@ -98,22 +98,38 @@ const sfx = {
 // ---------------------------------------------------------------- state from the server
 const myRole = () => (S && S.me ? S.me.role : null);
 const fmtTime = ms => { const s = Math.max(0, ms) / 1000; return `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`; };
+const ordinal = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
+const starStr = n => '★'.repeat(n) + '☆'.repeat(3 - n);
+const duoName = d => (d.names || []).map(esc).join(' &amp; ');
+let viewKey = '';
 function onState(v, prev) {
   S = v;
-  $('coLevel').textContent = v.level != null ? `Level ${v.level + 1}/${v.levels.length} · ${v.levels[v.level].name}` : v.phase === 'final' ? 'Results' : 'Lobby';
-  if (v.level != null && v.level !== lvIdx) startLevel(v.level);
-  if (v.level == null) { lvIdx = null; lv = null; }
+  const lvl = v.level != null ? `Level ${v.level + 1}/${v.levels.length} · ${v.levels[v.level].name}` : '';
+  $('coLevel').textContent = v.roomPhase === 'play' ? (lvl || 'Race') : v.phase === 'final' ? 'Results' : 'Lobby';
+  // a new level, or a different duo to watch
+  const vk = v.level != null ? `${v.runNo}:${v.watching}:${v.level}` : '';
+  if (vk && vk !== viewKey) { viewKey = vk; startLevel(v.level); }
+  if (!vk) { viewKey = ''; lvIdx = null; lv = null; me = null; }
   for (const id of v.grown || []) grownLocal.add(id);
-  const screen = v.phase === 'play' || v.phase === 'clear' ? 'game' : v.phase;
-  const key = screen === 'game' ? 'game' : JSON.stringify([screen, v.players, v.roles, v.settings, v.isHost, v.result && v.result.id, v.badges && Object.keys(v.badges).length]);
+  const screen = v.roomPhase === 'play' ? 'game' : v.phase;
+  const key = screen === 'game' ? 'game' : JSON.stringify([screen, v.players, v.seats, v.settings, v.isHost, v.result && v.result.id, v.badges && Object.keys(v.badges).length]);
   if (key !== stageKey) {
     stageKey = key;
     if (screen === 'game') buildGame(); else if (screen === 'lobby') renderLobby(); else renderFinal();
   }
   if (screen === 'game') updateHud();
-  if (prev && prev.phase !== 'final' && v.phase === 'final' && v.result) {
-    const r = v.result;
-    Party.announce({ small: 'Better Together', title: 'You made it out', name: r.standings.map(s => s.name).join(' & '), sub: `${fmtTime(r.total)}${r.full ? '' : ' (practice)'}`, mine: !!myRole() });
+  // your duo made it through the last door
+  const myDuo = v.me && v.me.duo;
+  if (myDuo != null && prev && prev.race && v.race) {
+    const a = prev.race.find(r => r.k === myDuo), b = v.race.find(r => r.k === myDuo);
+    if (a && b && !a.done && b.done) {
+      sfx.clear();
+      Party.announce({ small: 'Better Together', title: 'You made it out!', name: b.names.join(' & '), sub: `${fmtTime(b.total)} · ${b.stars} ★${v.race.length > 1 ? ` · ${ordinal(b.place)} so far` : ''}`, mine: true });
+    }
+  }
+  if (prev && prev.roomPhase === 'play' && v.phase === 'final' && v.result) {
+    const top = (v.result.duos || [])[0];
+    if (top && top.cleared) Party.announce({ small: 'Better Together', title: v.result.duos.length > 1 ? 'Winners of the race' : (top.done ? 'All ten levels!' : 'Out of time'), name: top.names.join(' & '), sub: top.done ? `${fmtTime(top.total)} · ${top.stars} ★` : `${top.cleared} level${top.cleared === 1 ? '' : 's'} · ${top.stars} ★`, mine: v.me && v.me.duo === top.k });
   }
 }
 function startLevel(i) {
@@ -148,7 +164,7 @@ function onEvents(list) {
     if (e.k === 'lift' || e.k === 'drop') sfx.lift();
     if (e.k === 'fizzle' && e.role === myRole()) { sfx.fizzle(); say(e.why === 'gate' ? 'A closed gate is in the way' : myRole() === 'fen' ? 'No seed close enough' : 'Nothing close enough to lift or pull'); }
     if (e.k === 'flag') { sfx.flag(); say('🚩 Checkpoint!'); }
-    if (e.k === 'clear') { sfx.clear(); fx.banner = { title: '✨ Level cleared!', sub: fmtTime(e.ms), until: performance.now() + 4500 }; }
+    if (e.k === 'clear') { sfx.clear(); fx.banner = { title: '✨ Level cleared!', sub: `${starStr(e.stars || 1)}   ${fmtTime(e.ms)}`, until: performance.now() + 4500 }; }
     if (e.k === 'ping') { fx.pings.push({ role: e.role, say: e.say, at: performance.now() }); sfx.ping(); }
   }
 }
@@ -157,27 +173,59 @@ function say(text) { const el = $('coSay'); if (!el) return; el.textContent = te
 
 // ---------------------------------------------------------------- lobby
 function roleCard(r) {
-  const who = S.roles[r], p = who && S.players.find(x => x.id === who), mine = myRole() === r, R = ROLE[r];
-  return `<div class="co-role ${mine ? 'mine' : ''}" style="--rc:${R.color}">
+  const R = ROLE[r];
+  return `<div class="co-role" style="--rc:${R.color}">
     <canvas class="co-portrait" data-role="${r}" width="120" height="120"></canvas>
-    <div><h3>${R.emoji} ${R.name} <small>${R.power}</small></h3><p>${R.name} ${R.does}.</p>
-    <p class="co-who">${p ? `${mine ? '<b>You</b>' : esc(p.name)}${p.connected ? '' : ' <span class="muted">(away)</span>'}` : '<span class="muted">Nobody yet</span>'}</p>
-    ${mine ? '' : `<button class="btn ${p ? '' : 'primary'}" data-role="${r}">${p ? (myRole() ? 'Swap with them' : `Taken by ${esc(p.name)}`) : `Play as ${R.name}`}</button>`}</div></div>`;
+    <div><h3>${R.emoji} ${R.name} <small>${R.power}</small></h3><p>${R.name} ${R.does}.</p></div></div>`;
+}
+// the duos: every seat is a button; take a free one, or swap with someone
+function duosHTML() {
+  const seats = S.seats.slice();
+  if (seats.length < S.maxDuos) seats.push({ lumo: null, fen: null });
+  const mySeat = S.me && S.me.seat;
+  const seat = (k, r) => {
+    const who = seats[k][r], p = who && S.players.find(x => x.id === who), mine = !!(who && who === S.me.id);
+    const can = !mine && (!p || mySeat);
+    return `<button type="button" class="co-seat ${mine ? 'mine' : ''} ${p ? 'taken' : ''}" style="--rc:${ROLE[r].color}" data-seat="${k}" data-r="${r}" ${can ? '' : 'disabled'} title="${p ? (mine ? 'You' : `Swap with ${esc(p.name)}`) : `Play as ${ROLE[r].name}`}">
+      <span>${ROLE[r].emoji}</span><b>${p ? (mine ? 'You' : esc(p.name)) : 'Free'}</b><small>${ROLE[r].name}${p && !p.connected ? ' · away' : ''}</small></button>`;
+  };
+  return `<div class="co-duos">${seats.map((s, k) => `<div class="co-duo ${s.lumo && s.fen ? 'ready' : ''}"><span class="co-duo-n">Duo ${k + 1}</span>${seat(k, 'lumo')}${seat(k, 'fen')}</div>`).join('')}</div>`;
+}
+function watchersHTML() {
+  const w = S.players.filter(p => p.role == null);
+  return w.length ? `<p class="muted small">👀 Watching: ${w.map(p => esc(p.name)).join(', ')}</p>` : '';
+}
+function readyDuos() { return S.seats.filter(s => ['lumo', 'fen'].every(r => s[r] && (S.players.find(p => p.id === s[r]) || {}).connected)).length; }
+function hostControls(again) {
+  const n = readyDuos();
+  return S.isHost ? `<div class="rc-again"><button class="btn primary shine" id="startBtn" ${n ? '' : 'disabled'}>${again ? '🔁 Race again' : '🤝 Start'}${n > 1 ? ` (${n} duos)` : ''}</button>${again ? ' <button class="btn" id="coLobbyBtn">Back to the lobby</button>' : ''}</div>
+      ${n ? '' : '<p class="muted small">You need at least one full duo: a Lumo and a Fen. Send the invite link!</p>'}` : '<p class="muted">Waiting for the host…</p>';
+}
+function settingsHTML() {
+  return `<h3>Start from</h3>
+      <div class="seg rc-seg co-levels">${S.levels.map(l => `<button type="button" data-start="${l.i}" class="${S.settings.start === l.i ? 'on' : ''}" ${S.isHost ? '' : 'disabled'}>${l.i + 1}. ${esc(l.name)}</button>`).join('')}</div>
+      <p class="muted small">${S.settings.start ? 'Practice: starting later still counts for level records and stars, but not for the fastest full runs.' : 'A run through all ten levels goes on the Hall of Fame with your time.'}</p>
+      <h3>Time limit</h3>
+      <div class="seg rc-seg">${S.limits.map(m => `<button type="button" data-limit="${m}" class="${S.settings.limit === m ? 'on' : ''}" ${S.isHost ? '' : 'disabled'}>${m ? m + ' min' : 'None'}</button>`).join('')}</div>
+      <p class="muted small">With a limit, the race ends when time runs out: duos are ranked by levels cleared.</p>`;
 }
 function renderLobby() {
-  const ready = S.roles.lumo && S.roles.fen;
   $('stage').innerHTML = `<div class="co-lobby">
     <div class="glass co-lobby-main">
       <h2>🤝 Better Together</h2>
-      <p class="muted">A two-player adventure: neither of you can finish alone. Three levels, one door at the end of each, and you both have to walk through it.</p>
+      <p class="muted">A co-op adventure for duos: neither of you can finish alone. Ten levels, one door at the end of each, and you both have to walk through it. Up to 15 duos race at once, each in their own world, and see the others as ghosts.</p>
       <div class="co-roles">${roleCard('lumo')}${roleCard('fen')}</div>
-      ${myRole() ? '<button class="btn ghost small" data-role="watch">👀 Just watch instead</button>' : '<p class="muted small">You\'re watching. Pick a character above if one is free.</p>'}
+      <h3>Duos</h3>
+      ${duosHTML()}
+      <div class="co-duo-tools">${S.me && S.me.seat ? '<button class="btn ghost small" data-watchme="1">👀 Just watch</button>' : '<span class="muted small">You\'re watching. Tap a free seat to play.</span>'}${S.isHost ? ' <button class="btn ghost small" id="coShuffle">🔀 Shuffle duos</button>' : ''}</div>
+      ${watchersHTML()}
       <h3>How to play</h3>
       <ul class="rc-how">
         <li>Too tall to jump? Stand still and let your partner jump on your head.</li>
         <li><b>Lumo</b> picks up crates, puts them on switches or uses them as steps, and pulls Fen across gaps.</li>
         <li><b>Fen</b> grows seeds into vines to climb, bridges to cross and flowers that bounce you high.</li>
         <li>Gates open while their switches are pressed. Thorns, deep falls and the ink send you back to the last 🚩.</li>
+        <li>Each level gives up to 3 ★: one for clearing it, one for beating its par time, one for no falls.</li>
       </ul>
       <p class="co-keys small">${keysLine()}</p>
       <button class="btn" id="coKeysBtn" type="button">⌨️ Change my keys</button>
@@ -185,18 +233,19 @@ function renderLobby() {
     <div class="glass co-lobby-side">
       ${Party.inviteHTML()}
       <div class="qz-pcount"><b>${S.players.length}</b> / ${S.settings.maxPlayers} in the room</div>
-      <div class="qz-chips">${S.players.map(p => `<span class="qz-chip ${p.connected ? '' : 'off'} ${p.id === S.me.id ? 'me' : ''}">${avatar(p)}${esc(p.name)}${p.role ? ` ${ROLE[p.role].emoji}` : ' 👀'}${S.isHost && p.id !== S.me.id ? `<button class="x" data-kick="${esc(p.id)}" title="Remove">×</button>` : ''}</span>`).join('')}</div>
-      <h3>Start from</h3>
-      <div class="seg rc-seg co-levels">${S.levels.map(l => `<button type="button" data-start="${l.i}" class="${S.settings.start === l.i ? 'on' : ''}" ${S.isHost ? '' : 'disabled'}>${l.i + 1}. ${esc(l.name)}</button>`).join('')}</div>
-      <p class="muted small">${S.settings.start ? 'Practice run: starting later doesn\'t count for the Hall of Fame.' : 'A full run from level 1 goes on the Hall of Fame with your time.'}</p>
-      ${S.isHost ? `<button class="btn primary wide shine" id="startBtn" ${ready ? '' : 'disabled'}>🤝 Start the adventure</button>${ready ? '' : '<p class="muted small">Two players needed: one Lumo and one Fen. Send the invite link!</p>'}` : '<p class="muted">Waiting for the host to start…</p>'}
+      <div class="qz-chips">${S.players.map(p => `<span class="qz-chip ${p.connected ? '' : 'off'} ${p.id === S.me.id ? 'me' : ''}">${avatar(p)}${esc(p.name)}${p.role ? ` ${ROLE[p.role].emoji}${p.duo + 1}` : ' 👀'}${S.isHost && p.id !== S.me.id ? `<button class="x" data-kick="${esc(p.id)}" title="Remove">×</button>` : ''}</span>`).join('')}</div>
+      ${settingsHTML()}
+      ${hostControls(false)}
     </div></div>`;
-  bindRoles($('stage'));
+  bindLobby($('stage'));
   drawPortraits();
 }
-function bindRoles(root) {
-  root.querySelectorAll('[data-role]').forEach(b => { if (b.tagName === 'BUTTON') b.onclick = () => Party.emit('co:role', b.dataset.role); });
+function bindLobby(root) {
+  root.querySelectorAll('[data-seat]').forEach(b => b.onclick = () => Party.emit('co:role', { role: b.dataset.r, duo: +b.dataset.seat }));
+  root.querySelectorAll('[data-watchme]').forEach(b => b.onclick = () => Party.emit('co:role', { role: 'watch' }));
   root.querySelectorAll('[data-start]').forEach(b => b.onclick = () => Party.emit('co:settings', { start: +b.dataset.start }));
+  root.querySelectorAll('[data-limit]').forEach(b => b.onclick = () => Party.emit('co:settings', { limit: +b.dataset.limit }));
+  const sh = $('coShuffle'); if (sh) sh.onclick = () => Party.emit('co:shuffle');
   const sb = $('startBtn'); if (sb) sb.onclick = () => Party.emit('host:start');
   const kb = $('coKeysBtn'); if (kb) kb.onclick = openControls;
   const lb = $('coLobbyBtn'); if (lb) lb.onclick = () => Party.emit('co:lobby');
@@ -214,24 +263,35 @@ function drawPortraits() {
 
 // ---------------------------------------------------------------- results
 function renderFinal() {
-  const r = S.result || {};
-  const rows = (r.times || []).map(t => `<tr><td>${t.level + 1}. ${esc(t.name)}</td><td>${fmtTime(t.ms)}</td><td>${t.deaths ? `${t.deaths} 💫` : '<span class="muted">none</span>'}</td></tr>`).join('');
+  const r = S.result || {}, duos = r.duos || [], top = duos[0];
+  const mine = duos.find(d => d.k === myDuoK(r));
+  const badge = S.badges && S.me ? S.badges[S.me.id] : null;
+  const raceRows = duos.map(d => `<tr class="${mine && d.k === mine.k ? 'me' : ''}"><td>${d.place <= 3 ? MEDAL[d.place - 1] : d.place}</td><td><b>${duoName(d)}</b></td><td>${d.cleared}/${S.levels.length}</td><td>${d.stars} ★</td><td>${d.done ? fmtTime(d.total) : d.quit ? 'left' : '—'}</td></tr>`).join('');
+  const myRows = mine ? mine.times.map(t => `<tr><td>${t.level + 1}. ${esc(t.name)}</td><td>${fmtTime(t.ms)}</td><td class="co-stars">${starStr(t.stars)}</td><td>${t.deaths ? `${t.deaths} 💫` : '<span class="muted">none</span>'}</td></tr>`).join('') : '';
   $('stage').innerHTML = `<div class="co-final">
-    <div class="qz-champ"><div class="crown">🤝</div><small>${r.full ? 'All three levels' : 'Practice run'}</small>
-      <h2>${(r.standings || []).map(s => `${ROLE[s.role] ? ROLE[s.role].emoji : ''} ${esc(s.name)}`).join(' &amp; ')}</h2><span>${fmtTime(r.total || 0)}</span></div>
-    <div class="glass qz-results"><h3>Your run</h3><table class="qz-table"><thead><tr><th>Level</th><th>Time</th><th>Falls</th></tr></thead><tbody>${rows}</tbody></table>
-      <p class="muted small">${r.full ? 'Full runs go on the Hall of Fame. Can you beat your time?' : 'Start from level 1 to get on the Hall of Fame.'}</p></div>
-    <div class="glass qz-results"><h3>🏆 Fastest duos</h3><div id="coHof" class="muted small">Loading…</div><a class="small" href="/leaderboard#coop" target="_blank">See the Hall of Fame</a></div>
-    <div class="glass rc-host-set"><div class="co-roles small">${roleCard('lumo')}${roleCard('fen')}</div>
-      ${S.isHost ? `<div class="rc-again"><button class="btn primary shine" id="startBtn" ${S.roles.lumo && S.roles.fen ? '' : 'disabled'}>🔁 Play again</button> <button class="btn" id="coLobbyBtn">Back to the lobby</button></div>` : '<p class="muted">Waiting for the host…</p>'}</div>
+    <div class="qz-champ"><div class="crown">🤝</div><small>${duos.length > 1 ? 'Race winners' : top && top.done ? 'All ten levels' : 'Your run'}</small>
+      <h2>${top ? duoName(top) : ''}</h2><span>${top ? (top.done ? fmtTime(top.total) : `${top.cleared} level${top.cleared === 1 ? '' : 's'}`) + ` · ${top.stars} ★` : ''}</span></div>
+    ${duos.length > 1 ? `<div class="glass qz-results"><h3>🏁 The race</h3><table class="qz-table"><thead><tr><th></th><th>Duo</th><th>Levels</th><th>Stars</th><th>Time</th></tr></thead><tbody>${raceRows}</tbody></table></div>` : ''}
+    ${mine ? `<div class="glass qz-results"><h3>Your levels</h3>${myRows ? `<table class="qz-table"><thead><tr><th>Level</th><th>Time</th><th>Stars</th><th>Falls</th></tr></thead><tbody>${myRows}</tbody></table>` : '<p class="muted">No levels cleared this time.</p>'}
+      ${badge && S.counted !== false ? `<p class="co-title">Your title: <b style="color:${badge.color}">${esc(badge.title)}</b> · ${badge.stars} of ${S.levels.length * 3} ★ best${badge.promoted ? ' · <b>new title!</b>' : ''}</p>` : ''}
+      <p class="muted small">★ clear · ★ under par · ★ no falls. Your best stars on each level add up to your title.</p></div>` : ''}
+    <div class="glass qz-results"><h3>🏆 Fastest full runs</h3><div id="coHof" class="muted small">Loading…</div><a class="small" href="/leaderboard#coop" target="_blank">See the Hall of Fame: level records and top players</a></div>
+    <div class="glass rc-host-set"><h3>Next race</h3>${duosHTML()}
+      <div class="co-duo-tools">${S.me && S.me.seat ? '<button class="btn ghost small" data-watchme="1">👀 Just watch</button>' : ''}${S.isHost ? ' <button class="btn ghost small" id="coShuffle">🔀 Shuffle duos</button>' : ''}</div>
+      ${hostControls(true)}</div>
   </div>`;
-  bindRoles($('stage'));
-  drawPortraits();
+  bindLobby($('stage'));
   fetch('/api/leaderboard').then(x => x.json()).then(all => {
     const list = (all.coop || []).slice(0, 8), el = $('coHof');
     if (!el) return;
-    el.innerHTML = list.length ? `<table class="qz-table"><tbody>${list.map(d => `<tr><td>${d.place <= 3 ? MEDAL[d.place - 1] : d.place}</td><td><b>${d.names.map(esc).join(' &amp; ')}</b></td><td>${fmtTime(d.time)}</td></tr>`).join('')}</tbody></table>` : 'No full runs yet. Be the first!';
+    el.innerHTML = list.length ? `<table class="qz-table"><tbody>${list.map(d => `<tr><td>${d.place <= 3 ? MEDAL[d.place - 1] : d.place}</td><td><b>${d.names.map(esc).join(' &amp; ')}</b></td><td>${fmtTime(d.time)}</td></tr>`).join('')}</tbody></table>` : 'No full runs yet. Clear all ten levels from level 1 to be the first!';
   }).catch(() => {});
+}
+// which duo I raced in
+function myDuoK(r) {
+  if (!S.me) return null;
+  const st = (r.standings || []).find(s => s.pub === S.me.id);
+  return st ? st.duo : null;
 }
 
 // ---------------------------------------------------------------- the game screen
@@ -239,8 +299,9 @@ let cv, cx2, cam = null, raf = 0;
 function buildGame() {
   $('stage').innerHTML = `<div class="co-game" id="coGame">
     <canvas id="coCanvas"></canvas>
-    <div class="co-hud"><div class="co-hud-l"><b id="coName"></b><span id="coTime"></span></div>
-      <div class="co-hud-r"><button class="btn ghost" id="coPing" title="Ping your partner">🔔</button><button class="btn ghost" id="coBack" title="Back to the last flag">↺</button><button class="btn ghost" id="coKeys" title="Change your keys">⌨️</button>${S.isHost ? '<button class="btn ghost" id="coLobbyBtn" title="End and go back to the lobby">⏹</button>' : ''}</div></div>
+    <div class="co-hud"><div class="co-hud-l"><b id="coName"></b><span id="coTime"></span><span id="coLeft" class="co-left"></span><span id="coWatchLbl" class="co-watchlbl"></span></div>
+      <div class="co-hud-r"><button class="btn ghost" id="coPing" title="Ping your partner">🔔</button><button class="btn ghost" id="coBack" title="Back to the last flag">↺</button><button class="btn ghost" id="coKeys" title="Change your keys">⌨️</button>${S.isHost ? '<button class="btn ghost" id="coLobbyBtn" title="End the race">⏹</button>' : ''}</div></div>
+    <div class="co-race hidden" id="coRace"></div>
     <div class="co-say" id="coSay"></div>
     <div class="co-keys co-keyline small">${keysLine()}</div>
     <div class="co-touch" id="coTouch">
@@ -251,7 +312,7 @@ function buildGame() {
   $('coPing').onclick = () => Party.emit('co:ping', 'here');
   $('coBack').onclick = () => Party.emit('co:respawn');
   $('coKeys').onclick = openControls;
-  const lb = $('coLobbyBtn'); if (lb) lb.onclick = () => { if (confirm('End this run and go back to the lobby?')) Party.emit('co:lobby'); };
+  const lb = $('coLobbyBtn'); if (lb) lb.onclick = () => { if (confirm('End the race now and show the results?')) Party.emit('co:lobby'); };
   // touch buttons
   $('coTouch').querySelectorAll('[data-t]').forEach(b => {
     const a = b.dataset.t;
@@ -277,8 +338,21 @@ function resize() {
 }
 window.addEventListener('resize', resize);
 function updateHud() {
-  const n = $('coName'); if (!n || !lv) return;
-  n.textContent = `${lv.name}`;
+  const n = $('coName'); if (!n) return;
+  n.textContent = lv ? lv.name : 'Finished!';
+  const game = $('coGame'); if (game) game.classList.toggle('watching', !myRole());
+  const rows = S.race || [], myK = S.me ? S.me.duo : null;
+  const wl = $('coWatchLbl'), w = rows.find(r => r.k === S.watching);
+  if (wl) wl.textContent = !S.own && w ? `👀 Watching duo ${w.k + 1}: ${w.names.join(' & ')}` : '';
+  const rb = $('coRace');
+  if (!rb) return;
+  rb.classList.toggle('hidden', rows.length < 2 && S.own);
+  const show = rows.slice(0, 5);
+  if (myK != null && !show.some(r => r.k === myK)) { const m = rows.find(r => r.k === myK); if (m) show.push(m); }
+  rb.innerHTML = `<b>🏁 Race${S.own ? '' : ' · tap to watch'}</b>` + show.map(r => `<div class="co-rrow ${r.k === myK ? 'me' : ''} ${r.k === S.watching ? 'on' : ''}" data-watch="${r.k}">
+      <span>${r.place}</span><i>${esc(r.names.join(' & '))}</i><em>${r.done ? '✅ ' + fmtTime(r.total) : r.quit ? 'out' : `Lv ${r.cleared + 1}`}</em></div>`).join('')
+    + (rows.length > show.length ? `<small>+${rows.length - show.length} more</small>` : '');
+  rb.querySelectorAll('[data-watch]').forEach(e => e.onclick = () => { if (!S.own) Party.emit('co:watch', +e.dataset.watch); });
 }
 
 // ---------------------------------------------------------------- local physics, sending, camera
@@ -294,6 +368,7 @@ function frame(now) {
   }
   draw(now);
   const t = $('coTime'); if (t && snaps.length && S.phase === 'play') t.textContent = '⏱ ' + fmtTime(snaps[snaps.length - 1].lt + (Party.now() - snaps[snaps.length - 1].t));
+  const lt = $('coLeft'); if (lt) lt.textContent = S.endsAt ? `⌛ ${fmtTime(Math.max(0, S.endsAt - Party.now())).replace(/\.\d$/, '')} left` : '';
 }
 function partnerHead() {
   const o = myRole() === 'lumo' ? 'fen' : 'lumo', s = snaps[snaps.length - 1];
@@ -333,7 +408,7 @@ function lerpSnap() {
     p[r] = [pa[0] + (pb[0] - pa[0]) * k, pa[1] + (pb[1] - pa[1]) * k, pb[2], pb[3], pb[4], pb[5], pb[6]];
   }
   const c = b.c.map((cb, i) => { const ca = a.c[i]; return ca && !cb[2] ? [ca[0] + (cb[0] - ca[0]) * k, ca[1] + (cb[1] - ca[1]) * k, cb[2]] : cb; });
-  return { p, c, ink: a.ink != null ? a.ink + (b.ink - a.ink) * k : null, w: b.w, s: b.s };
+  return { p, c, ink: a.ink != null ? a.ink + (b.ink - a.ink) * k : null, w: b.w, s: b.s, gh: b.gh || [] };
 }
 function posOf(role) {
   if (role === myRole() && me) return { x: me.x, y: me.y };
@@ -346,13 +421,14 @@ const PAL = [
   { sky: ['#ffe3b8', '#ffc3b0', '#a9c9ff'], hill: ['#f6c7a8', '#e8a99a'], rock: '#9a7b63', rock2: '#86684f', top: '#7fcf6d', top2: '#5fae52', plank: '#b98552' },
   { sky: ['#d9f6dc', '#9ad7b6', '#4f8f80'], hill: ['#8fcfa5', '#6fb38d'], rock: '#7a6a58', rock2: '#665747', top: '#6cc760', top2: '#4ea648', plank: '#a87447' },
   { sky: ['#3a2f6b', '#241c4a', '#120d2a'], hill: ['#2f2659', '#231d47'], rock: '#5a4f80', rock2: '#4a416c', top: '#8f7be0', top2: '#6f5cc4', plank: '#7d6a9e' },
+  { sky: ['#ffe0a8', '#f4a861', '#b9573d'], hill: ['#e39a5e', '#c97a45'], rock: '#8a6a50', rock2: '#76583f', top: '#d9a03a', top2: '#b87f22', plank: '#a8703c' },
 ];
 const GATE_C = { A: '#e9b44c', B: '#5fa8d3', C: '#ff7ab6', D: '#7bd35a' };
 function rr(x, X, Y, w, h, r) { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); }
 function draw(now) {
   const W = cv.width, H = cv.height, x = cx2;
   if (!lv || !world) { x.fillStyle = '#120d0a'; x.fillRect(0, 0, W, H); return; }
-  const pal = PAL[lv.i % PAL.length], L = lerpSnap() || { p: {}, c: lv.crates.map(c => [c.x, c.y, null]), ink: null, w: [], s: [] };
+  const pal = PAL[lv.theme || 0], L = lerpSnap() || { p: {}, c: lv.crates.map(c => [c.x, c.y, null]), ink: null, w: [], s: [] };
   // where everyone is
   const pos = {};
   for (const r of ['lumo', 'fen']) if (L.p[r]) pos[r] = { x: L.p[r][0], y: L.p[r][1], f: L.p[r][4], c: L.p[r][5], g: L.p[r][6], vx: L.p[r][2], vy: L.p[r][3] };
@@ -373,7 +449,7 @@ function draw(now) {
   // sky and paper hills
   const g = x.createLinearGradient(0, 0, 0, H); pal.sky.forEach((c, i) => g.addColorStop(i / (pal.sky.length - 1), c));
   x.fillStyle = g; x.fillRect(0, 0, W, H);
-  if (lv.i === 2) { x.fillStyle = '#fff8'; for (let i = 0; i < 40; i++) { const sx = ((i * 137.5 - cam.x * 0.05) % W + W) % W, sy = (i * 61.3) % (H * 0.7); x.fillRect(sx, sy, 2, 2); } }
+  if (lv.theme === 2) { x.fillStyle = '#fff8'; for (let i = 0; i < 40; i++) { const sx = ((i * 137.5 - cam.x * 0.05) % W + W) % W, sy = (i * 61.3) % (H * 0.7); x.fillRect(sx, sy, 2, 2); } }
   for (const [k, par] of [[0, 0.2], [1, 0.4]]) {
     x.fillStyle = pal.hill[k]; x.beginPath(); x.moveTo(0, H);
     for (let px = 0; px <= W + 20; px += 20) x.lineTo(px, H * (0.62 + k * 0.1) + Math.sin((px / sc + cam.x * par) / (160 + k * 60)) * 40 * sc);
@@ -386,7 +462,7 @@ function draw(now) {
   // signs, flags and the door behind everything
   for (const s of lv.signs) { const X = s.tx * T, Y = s.ty * T; x.fillStyle = '#7a5532'; x.fillRect(X + 14, Y + 12, 4, 20); rr(x, X + 3, Y + 2, 26, 14, 3); x.fillStyle = '#c99a62'; x.fill(); x.fillStyle = '#5a3d22'; x.font = 'bold 10px Inter, sans-serif'; x.textAlign = 'center'; x.fillText('?', X + 16, Y + 13); }
   lv.flags.forEach((f, k) => {
-    const X = f.tx * T, Y = f.ty * T, on = S.cp != null && k <= S.cp;
+    const X = f.tx * T, Y = f.ty * T, on = (S.flags || []).includes(k);
     x.fillStyle = '#6b5a4a'; x.fillRect(X + 8, Y - 6, 3, T + 6);
     x.fillStyle = on ? '#ffd23f' : '#d5c7b5'; x.beginPath(); x.moveTo(X + 11, Y - 6); x.lineTo(X + 28 + Math.sin(t * 4) * 2, Y + 1); x.lineTo(X + 11, Y + 8); x.fill();
     if (on) { x.fillStyle = '#ffd23f44'; x.beginPath(); x.arc(X + 16, Y + 4, 18, 0, 7); x.fill(); }
@@ -430,6 +506,12 @@ function draw(now) {
   if (fx.tether && now < fx.tether.until && pos.lumo && pos.fen) {
     x.strokeStyle = '#ffd23f'; x.lineWidth = 3; x.setLineDash([6, 5]); x.lineDashOffset = -now / 20;
     x.beginPath(); x.moveTo(pos.lumo.x + P.W / 2, pos.lumo.y + 8); x.lineTo(pos.fen.x + P.W / 2, pos.fen.y + 10); x.stroke(); x.setLineDash([]);
+  }
+  // the other duos on this level, faintly
+  for (const gh of L.gh || []) {
+    const role = gh[2] ? 'fen' : 'lumo';
+    x.save(); x.globalAlpha = 0.25; x.translate(gh[0], gh[1]); drawHero(x, role, { f: gh[3], vx: 0, vy: 0, g: 1 }, t); x.restore();
+    x.globalAlpha = 0.5; x.font = 'bold 9px Inter, sans-serif'; x.textAlign = 'center'; x.fillStyle = '#fff'; x.fillText(String(gh[4] + 1), gh[0] + P.W / 2, gh[1] - 4); x.globalAlpha = 1;
   }
   // characters
   for (const r of ['fen', 'lumo']) if (pos[r]) {

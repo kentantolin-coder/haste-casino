@@ -88,7 +88,7 @@ app.post('/api/create', (req, res) => {
 app.get('/api/leaderboard', (req, res) => res.json({ players: rankings.leaderboard(100), tiers: TIERS, quiz: rankings.quizLeaderboard(100), quizTitles: QUIZ_TITLES, race: rankings.raceLeaderboard(100), raceTitles: RACE_TITLES,
   bingo: rankings.partyLeaderboard('bingo', 100), bingoTitles: BINGO_TITLES, sketch: rankings.partyLeaderboard('sketch', 100), sketchTitles: SKETCH_TITLES,
   royale: rankings.partyLeaderboard('royale', 100), royaleTitles: ROYALE_TITLES,
-  ...Object.fromEntries(Object.keys(PARLOR_TITLES).flatMap(k => [[k, rankings.partyLeaderboard(k, 100)], [k + 'Titles', PARLOR_TITLES[k]]])), coop: rankings.coopLeaderboard(50) }));
+  ...Object.fromEntries(Object.keys(PARLOR_TITLES).flatMap(k => [[k, rankings.partyLeaderboard(k, 100)], [k + 'Titles', PARLOR_TITLES[k]]])), coop: rankings.coopLeaderboard(50), coopLevels: rankings.coopLevelRecords(require('./public/coop-shared.js').LEVELS.length), coopPlayers: rankings.coopPlayers(100), coopTitles: PARLOR_TITLES.coop, coopLevelNames: require('./public/coop-shared.js').LEVELS.map(l => l.name) }));
 app.get('/api/rank/:id', (req, res) => res.json(rankings.badge(String(req.params.id))));
 app.get('/game/:id', (req, res) => {
   const g = games.get(req.params.id);
@@ -209,13 +209,30 @@ setInterval(() => {
   }
   // Better Together: the world (crates, gates, floors, ink) and both characters, ten times a second
   for (const g of games.values()) {
-    if (!isCoop(g) || (g.phase !== 'play' && g.phase !== 'clear')) continue;
+    if (!isCoop(g) || g.phase !== 'play') continue;
     if (g.tick()) broadcast(g);
-    if (g.phase === 'play') io.to(g.id).volatile.emit('co:s', g.positions());
+    if (g.phase !== 'play') { coopEvents(g); continue; }
+    // each player gets the duo they play in (or watch)
+    const snaps = g.snapshots(), room = io.sockets.adapter.rooms.get(g.id);
+    for (const sid of room || []) {
+      const sock = io.sockets.sockets.get(sid), k = sock && g.watchOf(sock.data.playerId);
+      if (k != null && snaps[k]) sock.volatile.emit('co:s', snaps[k]);
+    }
     coopEvents(g);
   }
 }, 100);
-function coopEvents(g) { if (g.events.length) { io.to(g.id).emit('co:ev', g.events); g.events = []; } }
+// in-race events go to whoever is looking at that duo
+function coopEvents(g) {
+  if (!g.events.length) return;
+  const list = g.events; g.events = [];
+  const room = io.sockets.adapter.rooms.get(g.id);
+  for (const sid of room || []) {
+    const sock = io.sockets.sockets.get(sid);
+    if (!sock) continue;
+    const k = g.watchOf(sock.data.playerId), mine = list.filter(e => e.duo == null || e.duo === k);
+    if (mine.length) sock.emit('co:ev', mine);
+  }
+}
 
 io.on('connection', socket => {
   let game = null;
@@ -306,7 +323,9 @@ io.on('connection', socket => {
   socket.on('co:die', () => coop(g => g.die(pid())));
   socket.on('co:respawn', () => coop(g => g.respawnMe(pid())));
   socket.on('co:ping', kind => coop(g => g.ping(pid(), String(kind || ''))));
-  socket.on('co:role', role => run(g => (isCoop(g) ? g.setRole(pid(), String(role || '')) : null)));
+  socket.on('co:role', d => run(g => (isCoop(g) ? g.setRole(pid(), String((d && d.role) || d || ''), d && d.duo) : null)));
+  socket.on('co:watch', k => run(g => (isCoop(g) ? g.setWatch(pid(), k) : null)));
+  socket.on('co:shuffle', () => run(host(g => (isCoop(g) ? g.shuffle() : null))));
   socket.on('co:settings', st => run(host(g => (isCoop(g) ? g.setSettings(st || {}) : null))));
   socket.on('co:lobby', () => run(host(g => (isCoop(g) ? g.toLobby() : null))));
 

@@ -23,11 +23,12 @@ const { T, P } = CS;
 }
 
 // ---- a scripted run: two simulated browsers drive the real server game
-function makeRun() {
+function makeRun(startLevel = 0) {
   const g = new CoopGame('c1', 'h');
   let now = 1e6; g.clock = () => now;
   g.join('h', 'Host'); g.join('f', 'Friend');
-  assert.strictEqual(g.roles.lumo, 'h'); assert.strictEqual(g.roles.fen, 'f');
+  assert.deepStrictEqual(g.seats[0], { lumo: 'h', fen: 'f' });
+  g.setSettings({ start: startLevel });
   const ids = { lumo: 'h', fen: 'f' };
   const me = {}, n = { lumo: 0, fen: 0 };
   const input = { lumo: {}, fen: {} };
@@ -41,15 +42,16 @@ function makeRun() {
     }
   };
   assert.strictEqual(g.start(), null);
+  const run = g.run;
   handle();
   const sim = () => {
     frame++;
-    if (!g.lv) { now += 1000 / 60; if (frame % 3 === 0) { g.tick(); handle(); } return; }
-    const st = g.positions();
-    const W = CS.world(g.lv, { open: st.o, broken: st.b, grown: g.grown });
+    if (!run.lv) { now += 1000 / 60; if (frame % 3 === 0) { g.tick(); handle(); } return; }
+    const st = run.positions();
+    const W = CS.world(run.lv, { open: st.o, broken: st.b, grown: run.grown });
     for (const r of ['lumo', 'fen']) {
       const o = r === 'lumo' ? 'fen' : 'lumo', inp = input[r];
-      const boxes = g.crates.filter(c => !c.by).map(c => ({ x: c.x, y: c.y, w: T, h: T }));
+      const boxes = run.crates.filter(c => !c.by).map(c => ({ x: c.x, y: c.y, w: T, h: T }));
       CS.step(me[r], { ...inp, jp: inp.jp }, W, 1 / 60, boxes, [{ x: me[o].x - 2, y: me[o].y, w: P.W + 4 }]);
       inp.jp = false;
       g.move(ids[r], { ...me[r], f: me[r].face, c: me[r].climb, n: n[r] });
@@ -60,7 +62,7 @@ function makeRun() {
     if (frame % 3 === 0) { g.tick(); handle(); }
   };
   const cx = r => me[r].x + P.W / 2;
-  const until = (cond, max, label) => { for (let i = 0; i < max; i++) { if (cond()) return; sim(); } assert.fail('timed out: ' + label + ' at ' + JSON.stringify({ lumo: [cx('lumo') / T, me.lumo.y / T], fen: [cx('fen') / T, me.fen.y / T], phase: g.phase, level: g.level })); };
+  const until = (cond, max, label) => { for (let i = 0; i < max; i++) { if (cond()) return; sim(); } assert.fail('timed out: ' + label + ' at ' + JSON.stringify({ lumo: [cx('lumo') / T, me.lumo.y / T], fen: [cx('fen') / T, me.fen.y / T], phase: run.phase, level: run.level })); };
   const stop = r => { input[r] = {}; };
   // walk to the middle of tile tx, hopping over steps; several characters at once with goAll
   const goAll = (targets, label = '') => {
@@ -94,12 +96,13 @@ function makeRun() {
   };
   const onHead = (r, o) => { go(r, Math.floor(cx(o) / T)); hop(r); assert.ok(Math.abs(me[r].y + P.H - me[o].y) < 2, r + ' stands on ' + o + "'s head"); };
   const wait = ms => { for (let i = 0; i < ms / (1000 / 60); i++) sim(); };
-  return { g, me, go, goAll, jump, hop, power, climb, onHead, wait, until, settle, cx, input, stop };
+  return { g, run, me, go, goAll, jump, hop, power, climb, onHead, wait, until, settle, cx, input, stop };
 }
 
-{
-  const R = makeRun(), { g, me, go, goAll, jump, power, climb, onHead, wait, until } = R;
-  // ---- level 1: First Light
+// each level's walkthrough: R is the harness, g.run the duo's state
+const WALK = [];
+WALK[0] = R => { // First Light
+  const { run: g, me, go, jump, power, climb, onHead, until } = R;
   go('fen', 19); go('lumo', 17);
   onHead('lumo', 'fen');
   jump('lumo', 1);
@@ -116,14 +119,13 @@ function makeRun() {
   go('fen', 57); climb('fen', 3 * T, 1);
   go('lumo', 65); go('fen', 66);
   until(() => g.phase === 'clear', 30, 'level 1 clear');
-  console.log('coop level 1 ok', (g.times[0].ms / 1000).toFixed(1) + 's');
-  wait(5200); assert.strictEqual(g.level, 1);
-
-  // ---- level 2: Bramble Bridges
+};
+WALK[1] = R => { // Bramble Bridges
+  const { run: g, me, go, goAll, jump, power, onHead, wait, until } = R;
   go('fen', 7); power('fen');
   go('lumo', 18); go('fen', 21);
   go('lumo', 38); wait(3600); go('fen', 39);
-  assert.strictEqual(g.cp, 1, 'second flag reached');
+  assert.strictEqual(g.cp, g.lv.flags.findIndex(f => f.tx === 38), 'second flag reached');
   go('fen', 40); go('lumo', 38);
   onHead('lumo', 'fen');
   if (process.env.DBG) console.log('on head', R.cx('lumo') / T, (me.lumo.y + P.H) / T, 'fen', R.cx('fen') / T, (me.fen.y + P.H) / T);
@@ -141,11 +143,9 @@ function makeRun() {
   for (const r of ['lumo', 'fen']) bounce(r, 66, 5);
   go('lumo', 72); go('fen', 73);
   until(() => g.phase === 'clear', 30, 'level 2 clear');
-  console.log('coop level 2 ok', (g.times[1].ms / 1000).toFixed(1) + 's');
-  wait(5200); assert.strictEqual(g.level, 2);
-  if (process.env.DBG) { console.log('L3 start crate', g.crates[0], 'broken', Object.keys(g.broken), 'open', g.open); wait(500); console.log('L3 +0.5s crate', g.crates[0]); }
-
-  // ---- level 3: The Rising Ink
+};
+WALK[2] = R => { // The Rising Ink
+  const { run: g, me, go, jump, power, climb, onHead, wait, until } = R;
   const up = (r, tx, dir = 1) => { go(r, tx); jump(r, dir, 50); };
   const on = (r, row) => Math.abs(me[r].y + P.H - row * T) < 1 && me[r].ground;
   for (const r of ['lumo', 'fen']) {
@@ -173,11 +173,210 @@ function makeRun() {
   for (const r of ['lumo', 'fen']) { go(r, 20); R.input[r] = { j: true, jp: true }; R.settle(3); R.input[r] = {}; until(() => me[r].ground && me[r].y < 13 * T, 300, r + ' bounces to the top'); R.settle(); }
   go('lumo', 17); go('fen', 18);
   until(() => g.phase === 'clear', 30, 'level 3 clear');
-  wait(5200);
-  assert.strictEqual(g.phase, 'final');
-  assert.ok(g.result.full && g.result.played === 1 && g.result.total > 0, 'a full run is recorded');
-  assert.strictEqual(g.result.winners.length, 2);
-  console.log('coop level 3 ok; total', (g.result.total / 1000).toFixed(1) + 's, deaths', g.times.map(t => t.deaths));
+};
+
+WALK[3] = R => { // Mossy Locks
+  const { run: g, go, goAll, power, climb, wait, until } = R;
+  goAll({ lumo: 9, fen: 11 }); wait(200);
+  assert.ok(g.positions().o.C, 'both switches open gate C');
+  goAll({ lumo: 17, fen: 15 });
+  power('lumo'); assert.strictEqual(g.crates[0].by, 'lumo', 'Lumo lifts the crate');
+  go('lumo', 24); power('lumo'); R.settle(20);
+  assert.strictEqual(Math.floor(g.crates[0].x / T), 25, 'crate on the switch');
+  assert.ok(g.positions().o.A, 'the crate holds gate A open');
+  goAll({ lumo: 31, fen: 33 });
+  go('fen', 34); power('fen');
+  goAll({ lumo: 48, fen: 47 });
+  go('fen', 54); power('fen');
+  for (const r of ['lumo', 'fen']) { go(r, 55); climb(r, 4 * T, 1); }
+  goAll({ lumo: 70, fen: 71 });
+  until(() => g.phase === 'clear', 30, 'level 4 clear');
+};
+
+const bounceUp = (R, r, tx, row) => { R.go(r, tx); R.input[r] = { j: true, jp: true }; R.settle(3); R.input[r] = {}; R.until(() => R.me[r].ground && R.me[r].y + P.H <= row * T + 1, 300, r + ' bounces up'); R.settle(); };
+WALK[4] = R => { // Crumble Cascade
+  const { run: g, me, go, goAll, jump, power, onHead, wait, until } = R;
+  go('lumo', 22); wait(3600); go('fen', 23);
+  go('fen', 27); power('fen');
+  for (const r of ['lumo', 'fen']) bounceUp(R, r, 28, 6);
+  go('lumo', 46); wait(3600); go('fen', 47);
+  assert.strictEqual(g.lv.flags[g.cp].tx, 46, 'second flag');
+  go('fen', 53); onHead('lumo', 'fen');
+  jump('lumo', 1, 60);
+  assert.ok(me.lumo.y + P.H <= 3 * T + 1, 'Lumo is up on the shelf');
+  go('lumo', 69); go('lumo', 66); go('fen', 57);
+  power('lumo'); wait(800);
+  assert.ok(R.cx('fen') > 64 * T, 'Lumo pulls Fen across the gap');
+  goAll({ lumo: 80, fen: 81 });
+  until(() => g.phase === 'clear', 30, 'level 5 clear');
+};
+
+WALK[5] = R => { // The Ink Well
+  const { run: g, me, go, jump, power, climb, onHead, wait, until } = R;
+  const up = (r, tx, dir = 1) => { go(r, tx); jump(r, dir, 50); };
+  const on = (r, row) => Math.abs(me[r].y + P.H - row * T) < 1 && me[r].ground;
+  for (const r of ['lumo', 'fen']) {
+    up(r, 6); assert.ok(on(r, 48), r + ' on the first board');
+    up(r, 12); assert.ok(on(r, 46), r + ' on the second');
+    up(r, 14, -1); assert.ok(on(r, 44), r + ' on the third');
+    go(r, 10); jump(r, 0, 60); assert.ok(on(r, 42), r + ' on the fourth');
+    up(r, 7, -1); assert.ok(on(r, 40), r + ' on the rock');
+  }
+  go('fen', 4); power('fen');
+  for (const r of ['lumo', 'fen']) bounceUp(R, r, 3, 33);
+  go('lumo', 12); power('lumo'); assert.strictEqual(g.crates[0].by, 'lumo');
+  go('lumo', 14); power('lumo'); R.settle(30);
+  assert.strictEqual(Math.floor(g.crates[0].x / T), 15, 'crate at the edge');
+  go('fen', 14); jump('fen', 1, 30); assert.ok(Math.abs(me.fen.y + P.H - g.crates[0].y) < 2, 'Fen on the crate');
+  go('lumo', 14); onHead('lumo', 'fen');
+  jump('lumo', 1, 60); assert.ok(on('lumo', 29), 'Lumo up on the high ledge');
+  go('lumo', 17); power('lumo'); wait(900);
+  assert.ok(me.fen.y + P.H <= 29 * T + 1, 'Fen pulled up');
+  go('fen', 22); power('fen');
+  for (const r of ['lumo', 'fen']) { go(r, 23); climb(r, 21 * T, -1); assert.ok(on(r, 22), r + ' off the vine'); go(r, r === 'lumo' ? 16 : 18); }
+  for (const r of ['lumo', 'fen']) {
+    go(r, 14); jump(r, -1, 50); assert.ok(on(r, 20), r + ' on the crumbly ledge');
+    jump(r, -1, 50); assert.ok(on(r, 18), r + ' over the crumbly ledge');
+    wait(3600);
+  }
+  go('fen', 5); power('fen');
+  for (const r of ['lumo', 'fen']) bounceUp(R, r, 6, 11);
+  go('lumo', 10); go('fen', 11);
+  until(() => g.phase === 'clear', 30, 'level 6 clear');
+};
+
+WALK[6] = R => { // Drop Zone
+  const { run: g, me, go, goAll, jump, power, climb, onHead, wait, until } = R;
+  go('fen', 5); onHead('lumo', 'fen'); jump('lumo', 1, 60);
+  assert.ok(me.lumo.y + P.H <= 10 * T + 1, 'Lumo up on the ledge');
+  go('lumo', 8); power('lumo'); assert.strictEqual(g.crates[0].by, 'lumo');
+  go('lumo', 12); power('lumo'); R.settle(40);
+  assert.deepStrictEqual([g.crates[0].x / T, g.crates[0].y / T], [13, 12], 'the crate drops onto the switch');
+  assert.ok(g.positions().o.A, 'gate A held open');
+  goAll({ lumo: 24, fen: 25 });
+  go('fen', 26); power('fen');
+  goAll({ lumo: 40, fen: 41 });
+  goAll({ lumo: 45, fen: 46 }); wait(200);
+  assert.ok(g.positions().o.D, 'both switches open gate D');
+  goAll({ lumo: 59, fen: 60 });
+  assert.strictEqual(g.deaths, 0, 'over the crumbly floor together');
+  go('fen', 65); power('fen');
+  for (const r of ['lumo', 'fen']) { go(r, 66); climb(r, 4 * T, 1); go(r, r === 'lumo' ? 72 : 70); }
+  goAll({ lumo: 75, fen: 76 });
+  until(() => g.phase === 'clear', 30, 'level 7 clear');
+};
+
+WALK[7] = R => { // Night Garden
+  const { run: g, me, go, goAll, jump, power, onHead, wait, until } = R;
+  go('fen', 9); power('fen');
+  for (const r of ['lumo', 'fen']) bounceUp(R, r, 10, 8);
+  go('fen', 28); onHead('lumo', 'fen'); jump('lumo', 1, 60);
+  go('lumo', 40); go('lumo', 36);
+  assert.ok(Math.abs(me.lumo.y + P.H - 8 * T) < 1, 'Lumo over the gap');
+  power('lumo'); wait(800);
+  assert.ok(R.cx('fen') > 34 * T && Math.abs(me.fen.y + P.H - 8 * T) < 1, 'Fen pulled across');
+  go('lumo', 38); power('lumo'); assert.strictEqual(g.crates[0].by, 'lumo');
+  go('lumo', 47); power('lumo'); R.settle(30);
+  assert.strictEqual(Math.floor(g.crates[0].x / T), 48, 'crate at the wall');
+  go('fen', 47); jump('fen', 1, 30); assert.ok(Math.abs(me.fen.y + P.H - g.crates[0].y) < 2, 'Fen on the crate');
+  go('lumo', 47); onHead('lumo', 'fen'); jump('lumo', 1, 60);
+  assert.ok(me.lumo.y + P.H <= 4 * T + 1, 'Lumo on top of the wall');
+  go('lumo', 50); power('lumo'); wait(900);
+  assert.ok(me.fen.y + P.H <= 4 * T + 1, 'Fen pulled up');
+  for (const r of ['lumo', 'fen']) {
+    go(r, 57); jump(r, 1, 60); go(r, 61); jump(r, 1, 60); go(r, 66); jump(r, 1, 60); go(r, 71); jump(r, 1, 60);
+    assert.ok(R.cx(r) > 74 * T && Math.abs(me[r].y + P.H - 10 * T) < 1, r + ' over the boards');
+    go(r, r === 'lumo' ? 80 : 77);
+  }
+  assert.strictEqual(g.deaths, 0);
+  goAll({ lumo: 84, fen: 85 });
+  until(() => g.phase === 'clear', 30, 'level 8 clear');
+};
+
+WALK[8] = R => { // Thornstorm
+  const { run: g, me, go, goAll, jump, power, onHead, wait, until } = R;
+  for (const r of ['lumo', 'fen']) {
+    go(r, 9); jump(r, 1, 60); go(r, 14); jump(r, 1, 60); jump(r, 1, 60); go(r, 23); jump(r, 1, 60);
+    assert.ok(R.cx(r) > 26 * T && Math.abs(me[r].y + P.H - 13 * T) < 1, r + ' over the boards');
+    go(r, r === 'lumo' ? 31 : 28); wait(3600);
+  }
+  assert.strictEqual(g.deaths, 0);
+  power('lumo'); assert.strictEqual(g.crates[0].by, 'lumo');
+  go('fen', 39); power('fen');
+  go('lumo', 49); me.lumo.face = 1; R.settle(1); power('lumo'); R.settle(30);
+  assert.strictEqual(Math.floor(g.crates[0].x / T), 50, 'crate on the switch');
+  assert.ok(g.positions().o.A, 'gate A held open');
+  goAll({ lumo: 61, fen: 62 });
+  go('fen', 69); onHead('lumo', 'fen'); jump('lumo', 1, 60);
+  assert.ok(me.lumo.y + P.H <= 9 * T + 1, 'Lumo on the wall');
+  go('lumo', 73); power('lumo'); wait(900);
+  assert.ok(me.fen.y + P.H <= 9 * T + 1, 'Fen pulled up');
+  go('fen', 77); power('fen');
+  for (const r of ['lumo', 'fen']) { bounceUp(R, r, 78, 3); go(r, r === 'lumo' ? 83 : 80); }
+  goAll({ lumo: 86, fen: 87 });
+  until(() => g.phase === 'clear', 30, 'level 9 clear');
+};
+
+WALK[9] = R => { // The Last Light
+  const { run: g, me, go, goAll, jump, power, climb, onHead, wait, until } = R;
+  const on = (r, row) => Math.abs(me[r].y + P.H - row * T) < 1 && me[r].ground;
+  goAll({ lumo: 10, fen: 12 }); wait(200);
+  assert.ok(g.positions().o.C, 'both switches open gate C');
+  goAll({ lumo: 17, fen: 19 });
+  power('fen');
+  for (const r of ['lumo', 'fen']) { go(r, 20); climb(r, 50 * T, 1); assert.ok(on(r, 51), r + ' off the vine'); go(r, r === 'lumo' ? 24 : 21); }
+  onHead('lumo', 'fen'); jump('lumo', -1, 60);
+  assert.ok(on('lumo', 48), 'Lumo on the shelf');
+  go('lumo', 17); power('lumo'); wait(900);
+  assert.ok(on('fen', 48), 'Fen pulled up');
+  go('lumo', 15); power('lumo'); assert.strictEqual(g.crates[1].by, 'lumo');
+  go('lumo', 14); me.lumo.face = -1; R.settle(1); power('lumo'); R.settle(30);
+  assert.strictEqual(Math.floor(g.crates[1].x / T), 13, 'crate at the edge');
+  go('fen', 14); jump('fen', -1, 30); assert.ok(Math.abs(me.fen.y + P.H - g.crates[1].y) < 2, 'Fen on the crate');
+  go('lumo', 14); onHead('lumo', 'fen'); jump('lumo', -1, 60);
+  assert.ok(on('lumo', 44), 'Lumo up on the ledge');
+  go('lumo', 10); power('lumo'); wait(900);
+  assert.ok(on('fen', 44), 'Fen pulled up');
+  go('fen', 5); power('fen');
+  for (const r of ['lumo', 'fen']) { bounceUp(R, r, 4, 37); go(r, 8); }
+  for (const r of ['lumo', 'fen']) {
+    go(r, 10); jump(r, 1, 50); assert.ok(on(r, 35), r + ' on the board');
+    go(r, 16); jump(r, 1, 50); assert.ok(on(r, 33), r + ' on the rock');
+    go(r, r === 'lumo' ? 26 : 25); wait(3600);
+  }
+  power('fen');
+  for (const r of ['lumo', 'fen']) { go(r, 25); climb(r, 25 * T, -1); assert.ok(on(r, 26), r + ' off the vine'); go(r, r === 'lumo' ? 21 : 19); }
+  go('lumo', 23); power('lumo'); assert.strictEqual(g.crates[0].by, 'lumo');
+  go('lumo', 15); me.lumo.face = -1; R.settle(1); power('lumo'); R.settle(30);
+  assert.strictEqual(Math.floor(g.crates[0].x / T), 14, 'crate on the switch');
+  assert.ok(g.positions().o.D, 'the trapdoor is open');
+  go('fen', 16); power('fen');
+  for (const r of ['lumo', 'fen']) { bounceUp(R, r, 17, 19); go(r, r === 'lumo' ? 10 : 12); }
+  goAll({ lumo: 4, fen: 5 });
+  until(() => g.phase === 'clear', 30, 'level 10 clear');
+};
+
+// the whole adventure, or one level with COOP_LEVEL=n (1-based) while building levels
+{
+  const only = process.env.COOP_LEVEL ? Number(process.env.COOP_LEVEL) - 1 : null;
+  const R = makeRun(only ?? 0), g = R.g, run = R.run;
+  const last = only ?? CS.LEVELS.length - 1;
+  for (let i = only ?? 0; i <= last; i++) {
+    assert.strictEqual(run.level, i, 'on level ' + (i + 1));
+    assert.ok(WALK[i], 'a walkthrough for level ' + (i + 1));
+    WALK[i](R);
+    const t = run.times[run.times.length - 1];
+    console.log(`coop level ${i + 1} ok ${(t.ms / 1000).toFixed(1)}s (par ${CS.LEVELS[i].par}s) ${'★'.repeat(t.stars)}`);
+    if (only != null) process.exit(0);
+    R.wait(5200);
+  }
+  assert.strictEqual(run.phase, 'done');
+  assert.strictEqual(g.phase, 'final', 'one duo finishing ends the race');
+  const r = g.result;
+  assert.ok(r.duos[0].full && r.played === 1, 'a full run is recorded');
+  assert.strictEqual(r.winners.length, 2);
+  assert.strictEqual(r.standings[0].levels.length, CS.LEVELS.length);
+  console.log('coop full run ok; total', (r.standings[0].time / 1000).toFixed(1) + 's, deaths', run.times.map(t => t.deaths).join(','), 'stars', r.standings[0].stars);
 }
 
 // ---- server rules
@@ -185,35 +384,98 @@ function makeRun() {
   const g = new CoopGame('c2', 'h');
   let now = 1e6; g.clock = () => now;
   g.join('h', 'Host');
-  assert.match(g.start(), /two players/);
+  assert.match(g.start(), /at least one duo/);
   g.join('f', 'F'); g.join('w', 'Watcher');
-  assert.strictEqual(g.roleOf('w'), null, 'a third person watches');
-  assert.match(g.setRole('w', 'lumo'), /is Lumo/);
-  assert.strictEqual(g.setRole('h', 'fen'), null, 'swap characters');
-  assert.strictEqual(g.roles.fen, 'h'); assert.strictEqual(g.roles.lumo, 'f');
-  g.setSettings({ start: 2 });
+  assert.deepStrictEqual(g.seatOf('w'), { duo: 1, role: 'lumo' }, 'a third person starts a second duo');
+  g.setRole('w', 'watch');
+  assert.strictEqual(g.seatOf('w'), null, 'and can watch instead');
+  assert.match(g.setRole('w', 'lumo', 0), /is Lumo in duo 1/);
+  assert.strictEqual(g.setRole('h', 'fen', 0), null, 'swap characters');
+  assert.deepStrictEqual(g.seats[0], { lumo: 'f', fen: 'h' });
+  assert.strictEqual(g.seats.length, 1, 'empty duos are tidied away');
+  const inkLevel = CS.LEVELS.findIndex(l => l.ink);
+  g.setSettings({ start: inkLevel, limit: 10 });
   assert.strictEqual(g.start(), null);
-  assert.strictEqual(g.level, 2);
+  assert.strictEqual(g.runs.length, 1, 'only full duos race');
+  const run = g.run;
+  assert.strictEqual(run.level, inkLevel);
+  assert.strictEqual(g.watchOf('w'), 0, 'the watcher sees the duo');
   // the ink rises, and a death sends both back with the ink lowered
-  const y0 = g.positions().ink;
+  const y0 = run.positions().ink;
   for (let i = 0; i < 100; i++) { now += 100; g.tick(); }
-  assert.ok(g.positions().ink < y0, 'ink rises');
+  assert.ok(run.positions().ink < y0, 'ink rises');
   g.events = [];
   g.die('h');
   assert.strictEqual(g.events.filter(e => e.k === 'spawn').length, 2, 'both go back to the flag');
-  // a run that skipped levels doesn't count
-  g.times = [{ ms: 1000 }]; g.finish();
-  assert.strictEqual(g.result.played, 0, 'practice runs from a later level are not ranked');
+  assert.ok(g.events.every(e => e.duo === 0), 'events carry their duo');
   assert.strictEqual(g.kick(g.pub('h')), "You can't remove yourself");
-  // a full run goes on the Hall of Fame as a pair, with the time
+  // the time limit ends the race
+  now = g.endsAt + 1; g.tick();
+  assert.strictEqual(g.phase, 'final');
+  assert.strictEqual(g.result.played, 0, 'nobody cleared a level: nothing to rank');
+  console.log('coop rules ok');
+}
+
+// ---- 30 players: 15 duos race, each in its own world, and the results rank them
+{
+  const g = new CoopGame('c3', 'p0');
+  let now = 1e6; g.clock = () => now;
+  for (let i = 0; i < 30; i++) assert.strictEqual(g.join('p' + i, 'P' + i), null);
+  assert.match(g.join('p30', 'Late'), /full/);
+  assert.strictEqual(g.seats.length, 15, '15 duos');
+  assert.ok(g.seats.every(s => s.lumo && s.fen));
+  assert.strictEqual(g.shuffle(), null);
+  assert.strictEqual(g.seats.length, 15);
+  assert.strictEqual(g.start(), null);
+  assert.strictEqual(g.runs.length, 15);
+  // each duo has its own world: one duo's switch doesn't open another's gate
+  const a = g.runs[0], b = g.runs[1];
+  const plate = a.lv.plates.A[0], px = (plate % a.lv.w) * T + 6, py = Math.floor(plate / a.lv.w) * T + T - P.H;
+  g.move(a.roles.lumo, { x: px, y: py, n: a.pos.lumo.n });
+  now += 100; g.tick();
+  assert.ok(a.positions().o.A, "duo 1's gate opens");
+  assert.ok(!b.positions().o.A, "duo 2's stays shut");
+  // everyone sees the others as ghosts on the same level
+  const snaps = g.snapshots();
+  assert.strictEqual(snaps[0].gh.length, 28, 'ghosts of the other 14 duos');
+  // the leading duo clears two levels, another one, the rest none; then the host ends the race
+  const clear = run => {
+    const lv = run.lv, e = lv.exits[0], x = (e % lv.w) * T + 6, y = Math.floor(e / lv.w) * T + T - P.H;
+    for (const r of ['lumo', 'fen']) g.move(run.roles[r], { x, y, n: run.pos[r].n });
+    now += 100; g.tick(); assert.strictEqual(run.phase, 'clear');
+    now += 5100; g.tick();
+  };
+  clear(g.runs[3]); clear(g.runs[3]); clear(g.runs[7]);
+  const view = g.viewFor(g.runs[3].roles.fen);
+  assert.strictEqual(view.race[0].k, 3, 'the leader is on top of the race board');
+  assert.strictEqual(view.race[1].k, 7);
+  g.toLobby(); // the host ends the race
+  assert.strictEqual(g.phase, 'final');
+  const r = g.result;
+  assert.strictEqual(r.duos.length, 15);
+  assert.strictEqual(r.standings.length, 30);
+  assert.deepStrictEqual(r.winners.sort(), [g.runs[3].roles.lumo, g.runs[3].roles.fen].sort());
+  assert.strictEqual(r.standings.find(s => s.id === g.runs[3].roles.lumo).cleared, 2);
+  // rankings: stars per level, level records and the player board
   const { Rankings } = require('../lib/rankings');
   const rk = new Rankings(null);
-  g.startLevel = 0; g.times = [{ ms: 30000 }, { ms: 40000 }, { ms: 50000 }]; g.runNo++; g.finish();
-  assert.strictEqual(g.result.played, 1);
-  rk.applyParty('coop', g.result);
-  const lb = rk.coopLeaderboard();
-  assert.strictEqual(lb.length, 1, 'one row per duo');
-  assert.strictEqual(lb[0].time, 120000);
-  assert.strictEqual(lb[0].names.length, 2);
-  console.log('coop rules ok');
+  rk.applyParty('coop', r);
+  const pl = rk.coopPlayers();
+  assert.strictEqual(pl.length, 4, 'only players who cleared a level are listed');
+  assert.strictEqual(pl[0].clears, 2);
+  assert.ok(pl[0].stars >= 2 && pl[0].stars <= 6);
+  const recs = rk.coopLevelRecords(CS.LEVELS.length);
+  assert.strictEqual(recs[0].length, 2, 'two duos have a level 1 time');
+  assert.strictEqual(recs[0][0].names.length, 2);
+  assert.strictEqual(recs[1].length, 1);
+  assert.deepStrictEqual(rk.coopLeaderboard(), [], 'no full runs yet');
+  // a full run (all levels from level 1) goes on the fastest-runs board
+  const full = { id: 'x', played: 1, winners: ['a', 'b'], standings: ['a', 'b'].map((id, k) => ({ id, name: id, partner: k ? 'a' : 'b', place: 1, time: 600000, cleared: CS.LEVELS.length, levels: CS.LEVELS.map((_, i) => ({ i, ms: 60000, deaths: 0, stars: 3 })) })) };
+  rk.applyParty('coop', full);
+  assert.strictEqual(rk.coopLeaderboard().length, 1, 'one row per duo');
+  assert.strictEqual(rk.coopPlayers()[0].stars, CS.LEVELS.length * 3);
+  assert.strictEqual(rk.partyBadge('coop', 'a').title, 'Better Together');
+  g.toLobby();
+  assert.strictEqual(g.phase, 'lobby');
+  console.log('coop 30 players ok');
 }

@@ -29,7 +29,7 @@
   }
   const LEVELS = [
     {
-      name: 'First Light', sub: 'Learn the ropes together',
+      name: 'First Light', theme: 0, sub: 'Learn the ropes together', par: 60,
       map: build(70, 14, (fill, put) => {
         fill(0, 12, 69, 13, '#');
         put(2, 11, '1'); put(4, 11, '2'); put(7, 11, 'm');
@@ -57,7 +57,7 @@
       },
     },
     {
-      name: 'Bramble Bridges', sub: 'Thorns, crumbly floors and a gap too wide to jump',
+      name: 'Bramble Bridges', theme: 1, sub: 'Thorns, crumbly floors and a gap too wide to jump', par: 75,
       map: build(80, 14, (fill, put) => {
         fill(0, 10, 8, 13, '#');
         put(2, 9, '1'); put(4, 9, '2'); put(6, 9, 'm'); put(8, 9, '>');
@@ -85,7 +85,7 @@
       },
     },
     {
-      name: 'The Rising Ink', sub: 'Climb before the ink catches you',
+      name: 'The Rising Ink', theme: 2, sub: 'Climb before the ink catches you', par: 80,
       ink: { delay: 6000, speed: 8, catchUp: 45, lead: 10, reset: 8 }, // px/s; catches up when more than `lead` rows behind
       map: build(24, 44, (fill, put) => {
         fill(0, 0, 0, 43, '#'); fill(23, 0, 23, 43, '#'); fill(1, 42, 22, 43, '#');
@@ -107,12 +107,235 @@
         p: 'Fen: one more bouncy flower to the door!',
       },
     },
+    {
+      name: 'Mossy Locks', theme: 1, sub: 'Switches, a crate and a long climb', par: 70,
+      map: build(76, 14, (fill, put) => {
+        fill(0, 12, 75, 13, '#');
+        put(2, 11, '1'); put(4, 11, '2'); put(6, 11, 'm');
+        // two switches, one gate: stand on both, then run through together
+        put(9, 11, 'c'); put(11, 11, 'c');
+        fill(14, 0, 14, 6, '#'); fill(14, 7, 14, 11, 'C');
+        // a crate for the switch that holds gate A open
+        put(18, 11, 'k'); put(21, 11, 'n'); put(25, 11, 'a');
+        fill(29, 0, 29, 6, '#'); fill(29, 7, 29, 11, 'A');
+        put(31, 11, 'F');
+        // thorns: Fen grows a bridge
+        put(34, 11, 'o'); put(35, 11, '>');
+        fill(36, 12, 45, 12, '^');
+        fill(46, 11, 75, 11, '#');
+        put(48, 10, 'F');
+        // a cliff and a vine
+        put(52, 10, 'p'); put(55, 10, 'v');
+        fill(56, 5, 75, 10, '#');
+        put(59, 4, 'F'); put(63, 4, 'q');
+        fill(70, 3, 71, 4, 'E');
+      }),
+      signs: {
+        m: 'This gate needs both switches pressed at the same time. Then run through together!',
+        n: 'Lumo: carry the crate onto the switch to hold gate A open.',
+        o: 'Fen: grow a bridge over the thorns, then hop up onto it.',
+        p: 'Fen: grow the vine. Both of you climb.',
+        q: 'Into the door, both of you!',
+      },
+    },
+    {
+      name: 'Crumble Cascade', theme: 0, sub: 'Floors that fall away, and a gap only a pull can cross', par: 80,
+      map: build(84, 16, (fill, put) => {
+        fill(0, 12, 9, 15, '#');
+        put(2, 11, '1'); put(4, 11, '2'); put(6, 11, 'm');
+        // a crumbly bridge over thorns: one at a time, and keep running
+        fill(10, 12, 19, 12, '~'); fill(10, 15, 19, 15, '#'); fill(10, 14, 19, 14, '^');
+        fill(20, 12, 31, 15, '#');
+        put(22, 11, 'F'); put(25, 11, 'n'); put(28, 11, '*');
+        // the flower bounces you up to a ledge, and a crumbly path runs high over a thorn pit
+        fill(24, 6, 33, 6, '=');
+        fill(32, 15, 43, 15, '#'); fill(32, 14, 43, 14, '^');
+        fill(34, 6, 43, 6, '~');
+        fill(44, 6, 57, 15, '#');
+        put(46, 5, 'F'); put(49, 5, 'o');
+        // a gap too wide to jump: Lumo goes over the high shelf and pulls Fen across
+        fill(55, 3, 67, 3, '#');
+        fill(58, 15, 65, 15, '#'); fill(58, 14, 65, 14, '^');
+        fill(66, 6, 83, 15, '#');
+        put(70, 5, 'F'); put(74, 5, 'p');
+        fill(80, 4, 81, 5, 'E');
+      }),
+      signs: {
+        m: 'Crumbly floor! It drops a moment after you step on it and comes back a few seconds later. Cross one at a time.',
+        n: 'Fen: grow a bouncy flower. Jump on it to reach the ledge above.',
+        o: 'Too wide to jump. Lumo: jump off Fen\'s head onto the shelf, run across, drop down, then pull Fen over with E.',
+        p: 'Nearly there!',
+      },
+    },
+    {
+      name: 'The Ink Well', theme: 2, sub: 'A deeper climb, and the ink is quicker', par: 95,
+      ink: { delay: 7000, speed: 10, catchUp: 45, lead: 10, reset: 8 },
+      map: build(26, 52, (fill, put) => {
+        fill(0, 0, 0, 51, '#'); fill(25, 0, 25, 51, '#'); fill(1, 50, 24, 51, '#');
+        put(3, 49, '1'); put(5, 49, '2'); put(8, 49, 'm');
+        // ledges to hop up
+        fill(8, 48, 12, 48, '='); fill(14, 46, 18, 46, '='); fill(9, 44, 13, 44, '='); fill(7, 42, 11, 42, '=');
+        fill(1, 40, 6, 40, '#');
+        put(5, 39, 'F'); put(3, 39, '*');
+        // the flower bounces you up through the boards above
+        fill(1, 33, 8, 33, '='); fill(9, 33, 16, 33, '#');
+        put(6, 32, 'n'); put(13, 32, 'k');
+        // four tiles up: crate, head, then a pull
+        fill(16, 29, 24, 29, '#');
+        put(20, 28, 'F'); put(18, 28, 'o'); put(23, 28, 'v');
+        // the vine up, then quick hops over crumbly ledges
+        fill(14, 22, 22, 22, '#');
+        put(16, 21, 'p');
+        fill(9, 20, 12, 20, '~');
+        fill(2, 18, 8, 18, '#');
+        put(3, 17, 'F'); put(6, 17, '*');
+        fill(2, 11, 12, 11, '=');
+        put(5, 10, 'q');
+        fill(10, 9, 11, 10, 'E');
+      }),
+      signs: {
+        m: 'The ink is back, and faster! Hop up the boards.',
+        n: 'Too high, even off a head. Lumo: put the crate at the edge. Fen stands on it, Lumo jumps off Fen\'s head, then pulls Fen up.',
+        o: 'Fen: grow the vine. Climb, then step off to the left.',
+        p: 'The crumbly ledge drops fast. Jump, then jump again!',
+        q: 'Made it! Into the door.',
+      },
+    },
+    {
+      name: 'Drop Zone', theme: 3, sub: 'Crates fall, floors crumble, gates wait for no one', par: 80,
+      map: build(80, 16, (fill, put) => {
+        fill(0, 13, 27, 15, '#');
+        put(1, 12, '1'); put(3, 12, '2'); put(5, 12, 'm');
+        // a ledge only a boost reaches, with the crate that holds gate A
+        fill(7, 10, 12, 10, '#'); put(9, 9, 'k');
+        put(13, 12, 'a'); put(17, 12, 'n');
+        fill(22, 0, 22, 9, '#'); fill(22, 10, 22, 12, 'A');
+        put(24, 12, 'F'); put(27, 12, '>');
+        fill(28, 14, 37, 14, '^'); fill(28, 15, 37, 15, '#');
+        fill(38, 12, 50, 15, '#');
+        put(40, 11, 'F'); put(42, 11, 'o');
+        // both switches, then run through the gate and over the crumbly floor together
+        put(45, 11, 'd'); put(46, 11, 'd');
+        fill(48, 0, 48, 6, '#'); fill(48, 7, 48, 11, 'D');
+        fill(51, 12, 56, 12, '~'); fill(51, 14, 56, 14, '^'); fill(51, 15, 56, 15, '#');
+        fill(57, 12, 79, 15, '#');
+        put(61, 11, 'p'); put(66, 11, 'v');
+        fill(67, 5, 79, 11, '#');
+        put(69, 4, 'F'); put(71, 4, 'q');
+        fill(75, 3, 76, 4, 'E');
+      }),
+      signs: {
+        m: 'The crate is up on that ledge. Lumo: jump off Fen\'s head to get up there.',
+        n: 'Lumo: from the end of the ledge, drop the crate onto the switch below.',
+        o: 'Stand on both switches, then run together: the floor past the gate crumbles!',
+        p: 'Fen: one more vine.',
+        q: 'Into the door!',
+      },
+    },
+    {
+      name: 'Night Garden', theme: 2, sub: 'Flowers, a crumbly shelf and a wall four tiles high', par: 90,
+      map: build(90, 18, (fill, put) => {
+        fill(0, 15, 14, 17, '#');
+        put(2, 14, '1'); put(4, 14, '2'); put(6, 14, 'm'); put(10, 14, '*');
+        fill(15, 16, 34, 16, '^'); fill(15, 17, 34, 17, '#');
+        // up through the boards to the high path
+        fill(7, 8, 20, 8, '=');
+        fill(21, 8, 28, 9, '#');
+        put(23, 7, 'F'); put(25, 7, 'n');
+        // a crumbly shelf over the gap: Lumo runs it, then pulls Fen across
+        fill(30, 5, 37, 5, '~');
+        fill(35, 8, 52, 9, '#'); fill(35, 10, 48, 17, '#');
+        put(37, 7, 'F'); put(39, 7, 'k'); put(43, 7, 'o');
+        // a wall four tiles high
+        fill(49, 4, 52, 9, '#'); fill(49, 10, 52, 17, '#');
+        fill(53, 10, 57, 17, '#');
+        put(55, 9, 'F'); put(56, 9, 'p');
+        // boards over the thorns
+        fill(58, 16, 73, 16, '^'); fill(58, 17, 73, 17, '#');
+        fill(59, 10, 61, 10, '='); fill(64, 10, 66, 10, '='); fill(69, 10, 71, 10, '=');
+        fill(74, 10, 89, 17, '#');
+        put(78, 9, 'q');
+        fill(84, 8, 85, 9, 'E');
+      }),
+      signs: {
+        m: 'Fen: a bouncy flower takes you both up to the boards.',
+        n: 'The shelf crumbles! Lumo: jump off Fen\'s head, run across, then pull Fen over.',
+        o: 'Four tiles high. Crate at the wall, Fen on the crate, Lumo off Fen\'s head, then a pull.',
+        p: 'Jump from board to board. Don\'t look down!',
+        q: 'The door!',
+      },
+    },
+    {
+      name: 'Thornstorm', theme: 3, sub: 'Boards over thorns, a crate to carry and a wall to scale', par: 95,
+      map: build(96, 16, (fill, put) => {
+        fill(0, 13, 9, 15, '#');
+        put(2, 12, '1'); put(4, 12, '2'); put(6, 12, 'm');
+        // boards over the thorns, one of them crumbly
+        fill(10, 14, 25, 14, '^'); fill(10, 15, 25, 15, '#');
+        fill(12, 13, 14, 13, '='); fill(17, 13, 19, 13, '~'); fill(21, 13, 23, 13, '=');
+        fill(26, 13, 40, 15, '#');
+        put(28, 12, 'F'); put(32, 12, 'k'); put(35, 12, 'n'); put(40, 12, '>');
+        // carry the crate over the bridge to the switch
+        fill(41, 14, 48, 14, '^'); fill(41, 15, 48, 15, '#');
+        fill(49, 12, 70, 15, '#');
+        put(50, 11, 'a');
+        fill(59, 0, 59, 6, '#'); fill(59, 7, 59, 11, 'A');
+        put(61, 11, 'F'); put(65, 11, 'o');
+        // a wall: boost, then pull
+        fill(71, 9, 95, 15, '#');
+        put(75, 8, 'F'); put(78, 8, '*'); put(81, 8, 'p');
+        fill(74, 3, 90, 3, '=');
+        fill(86, 1, 87, 2, 'E');
+      }),
+      signs: {
+        m: 'Jump from board to board. The middle one crumbles, so don\'t stop on it!',
+        n: 'Lumo: bring the crate. Fen: grow the bridge.',
+        o: 'Lumo: up off Fen\'s head, then pull Fen up.',
+        p: 'Last flower! Bounce up to the door.',
+      },
+    },
+    {
+      name: 'The Last Light', theme: 2, sub: 'Everything you\'ve learned, with the ink at your heels', par: 120,
+      ink: { delay: 8000, speed: 11, catchUp: 45, lead: 10, reset: 8 },
+      map: build(28, 60, (fill, put) => {
+        fill(0, 0, 0, 59, '#'); fill(27, 0, 27, 59, '#'); fill(1, 58, 26, 59, '#');
+        put(3, 57, '1'); put(5, 57, '2'); put(7, 57, 'm');
+        // both switches open the gate to the vine
+        put(10, 57, 'c'); put(12, 57, 'c');
+        fill(15, 52, 15, 54, '#'); fill(15, 55, 15, 57, 'C');
+        put(18, 57, 'F'); put(20, 57, 'v'); put(23, 57, 'n');
+        fill(21, 51, 26, 51, '#');
+        // a boost to the shelf, then crate, head and a pull to the ledge above
+        fill(13, 48, 19, 48, '#'); put(14, 47, 'k');
+        fill(2, 44, 12, 44, '#');
+        put(9, 43, 'F'); put(4, 43, '*'); put(7, 43, 'o');
+        // a flower, two boards, and a crumbly bridge
+        fill(1, 37, 10, 37, '=');
+        fill(12, 35, 16, 35, '=');
+        fill(18, 33, 20, 33, '#'); fill(21, 33, 24, 33, '~'); fill(25, 33, 26, 33, '#');
+        put(25, 32, 'v');
+        // a crate holds the trapdoor open over the last flower
+        fill(10, 26, 24, 26, '#');
+        put(20, 25, 'F'); put(22, 25, 'k'); put(14, 25, 'd'); put(17, 25, '*'); put(11, 25, 'p');
+        fill(1, 20, 14, 20, '#'); fill(15, 20, 19, 20, 'D'); fill(20, 20, 26, 20, '#');
+        fill(14, 19, 20, 19, '=');
+        put(8, 19, 'F'); put(11, 19, 'q');
+        fill(4, 18, 5, 19, 'E');
+      }),
+      signs: {
+        m: 'The last climb! Both switches open the gate. Fen: grow the vine.',
+        n: 'Lumo: jump off Fen\'s head onto the shelf to the left, then pull Fen up.',
+        o: 'Fen: a flower to the boards above. Then run over the crumbly bridge one at a time.',
+        p: 'Lumo: put the crate on the switch to open the trapdoor. Fen: grow the flower under it.',
+        q: 'The last door. Together!',
+      },
+    },
   ];
 
   // ---------------------------------------------------------------- parsing
   function parse(i) {
     const L = LEVELS[i], h = L.map.length, w = Math.max(...L.map.map(r => r.length));
-    const cells = [], lv = { i, name: L.name, sub: L.sub, w, h, cells, crates: [], seeds: [], plates: {}, gates: {}, flags: [], exits: [], signs: [], spawns: {}, ink: L.ink || null };
+    const cells = [], lv = { i, name: L.name, sub: L.sub, theme: L.theme || 0, w, h, cells, crates: [], seeds: [], plates: {}, gates: {}, flags: [], exits: [], signs: [], spawns: {}, ink: L.ink || null };
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const c = L.map[y][x] || '.', idx = y * w + x;
       let keep = '.';
