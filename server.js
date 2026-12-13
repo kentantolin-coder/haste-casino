@@ -13,6 +13,7 @@ const { SketchGame } = require('./lib/sketch');
 const { QuizGame } = require('./lib/quiz');
 const { RaceTable } = require('./lib/race');
 const { RoyaleGame } = require('./lib/royale');
+const { CoopGame } = require('./lib/coop');
 const { ParlorGame, MODES: PARLOR_MODES, makeParlor } = require('./lib/parlor');
 require('./lib/teamgames');
 require('./lib/bot-brains'); // bots for the games without their own // adds the team games to the party game list
@@ -43,8 +44,9 @@ const isSketch = g => g instanceof SketchGame;
 const isRoyale = g => g instanceof RoyaleGame;
 const isParlor = g => g instanceof ParlorGame;
 const isDice = g => g instanceof DiceGame;
-const isParty = g => isQuiz(g) || isRace(g) || isBingo(g) || isSketch(g) || isRoyale(g) || isParlor(g) || isDice(g);
-const PAGES = { quiz: 'quiz.html', race: 'race.html', bingo: 'bingo.html', sketch: 'sketch.html', royale: 'royale.html', dice: 'dice.html',
+const isCoop = g => g instanceof CoopGame;
+const isParty = g => isQuiz(g) || isRace(g) || isBingo(g) || isSketch(g) || isRoyale(g) || isParlor(g) || isDice(g) || isCoop(g);
+const PAGES = { quiz: 'quiz.html', race: 'race.html', bingo: 'bingo.html', sketch: 'sketch.html', royale: 'royale.html', dice: 'dice.html', coop: 'coop.html',
   ...Object.fromEntries(Object.keys(PARLOR_MODES).map(k => [k, 'parlor.html'])) };
 
 app.post('/api/create', (req, res) => {
@@ -71,6 +73,8 @@ app.post('/api/create', (req, res) => {
     g = new RoyaleGame(id, hostId, { length: req.body.length, order: req.body.order });
   } else if (PARLOR_MODES[type]) {
     g = makeParlor(type, id, hostId);
+  } else if (type === 'coop') {
+    g = new CoopGame(id, hostId);
   } else if (type === 'dice') {
     g = new DiceGame(id, hostId, { dealer });
   } else if (type === 'quiz') {
@@ -84,7 +88,7 @@ app.post('/api/create', (req, res) => {
 app.get('/api/leaderboard', (req, res) => res.json({ players: rankings.leaderboard(100), tiers: TIERS, quiz: rankings.quizLeaderboard(100), quizTitles: QUIZ_TITLES, race: rankings.raceLeaderboard(100), raceTitles: RACE_TITLES,
   bingo: rankings.partyLeaderboard('bingo', 100), bingoTitles: BINGO_TITLES, sketch: rankings.partyLeaderboard('sketch', 100), sketchTitles: SKETCH_TITLES,
   royale: rankings.partyLeaderboard('royale', 100), royaleTitles: ROYALE_TITLES,
-  ...Object.fromEntries(Object.keys(PARLOR_TITLES).flatMap(k => [[k, rankings.partyLeaderboard(k, 100)], [k + 'Titles', PARLOR_TITLES[k]]])) }));
+  ...Object.fromEntries(Object.keys(PARLOR_TITLES).flatMap(k => [[k, rankings.partyLeaderboard(k, 100)], [k + 'Titles', PARLOR_TITLES[k]]])), coop: rankings.coopLeaderboard(50) }));
 app.get('/api/rank/:id', (req, res) => res.json(rankings.badge(String(req.params.id))));
 app.get('/game/:id', (req, res) => {
   const g = games.get(req.params.id);
@@ -94,7 +98,7 @@ app.get('/api/quiz/:id/info', (req, res) => {
   const g = games.get(req.params.id);
   if (!g || !isParty(g)) return res.status(404).json({ error: 'not found' });
   const p = String(req.query.p || '');
-  res.json({ type: g.type, title: g.title || { race: 'Hero Dash', bingo: 'Bingo Hall', sketch: 'Sketch Clash', royale: 'Party Royale' }[g.type], isHost: p === g.hostId, joined: !!g.players[p], count: Object.keys(g.players).length, max: g.settings.maxPlayers, phase: g.phase });
+  res.json({ type: g.type, title: g.title || { race: 'Hero Dash', bingo: 'Bingo Hall', sketch: 'Sketch Clash', royale: 'Party Royale', coop: 'Better Together' }[g.type], isHost: p === g.hostId, joined: !!g.players[p], count: Object.keys(g.players).length, max: g.settings.maxPlayers, phase: g.phase });
 });
 // Quiz pictures. The random picture id is only sent out once its question is shown.
 app.get('/quiz-img/:gid/:img', (req, res) => {
@@ -203,7 +207,15 @@ setInterval(() => {
     if (g.tileEv.length) { io.to(g.id).emit('ry:tiles', g.tileEv); g.tileEv = []; }
     if (g.fx.length) { io.to(g.id).emit('ry:fx', g.fx); g.fx = []; }
   }
+  // Better Together: the world (crates, gates, floors, ink) and both characters, ten times a second
+  for (const g of games.values()) {
+    if (!isCoop(g) || (g.phase !== 'play' && g.phase !== 'clear')) continue;
+    if (g.tick()) broadcast(g);
+    if (g.phase === 'play') io.to(g.id).volatile.emit('co:s', g.positions());
+    coopEvents(g);
+  }
 }, 100);
+function coopEvents(g) { if (g.events.length) { io.to(g.id).emit('co:ev', g.events); g.events = []; } }
 
 io.on('connection', socket => {
   let game = null;
@@ -281,6 +293,22 @@ io.on('connection', socket => {
     if (d.add) return g.addBots(d.add);
     return null;
   })));
+
+  // Better Together
+  let lastCoPos = 0;
+  socket.on('co:pos', d => {
+    if (!game || !isCoop(game) || Date.now() - lastCoPos < 30) return;
+    lastCoPos = Date.now();
+    game.move(pid(), d);
+  });
+  const coop = fn => { if (!game || !isCoop(game)) return; fn(game); coopEvents(game); };
+  socket.on('co:power', () => coop(g => g.power(pid())));
+  socket.on('co:die', () => coop(g => g.die(pid())));
+  socket.on('co:respawn', () => coop(g => g.respawnMe(pid())));
+  socket.on('co:ping', kind => coop(g => g.ping(pid(), String(kind || ''))));
+  socket.on('co:role', role => run(g => (isCoop(g) ? g.setRole(pid(), String(role || '')) : null)));
+  socket.on('co:settings', st => run(host(g => (isCoop(g) ? g.setSettings(st || {}) : null))));
+  socket.on('co:lobby', () => run(host(g => (isCoop(g) ? g.toLobby() : null))));
 
   // talk-and-vote games (Odd One Out, Draw & Pass, Fib Finder, Caption It, Hive Mind, Who Said That?)
   let lastAct = 0;

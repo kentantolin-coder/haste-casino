@@ -19,6 +19,7 @@ Play chips only. There is no real money anywhere in the app.
   gets their own card, and the first to complete the pattern and shout BINGO wins the round.
 - **Party Royale**: a knockout tournament of real-time mini-games for up to 30 players. Every round sends some players
   home until the last few fight for the crown on a shrinking platform.
+- **Better Together**: a two-player co-op platformer where neither player can finish alone (see below).
 - **Sketch Clash**: draw and guess for up to 30 players. Each turn one player draws a secret word and everyone else
   races to guess it in the chat.
 - **Talk-and-vote party games**, best with everyone on a call or in one room:
@@ -110,6 +111,25 @@ Play chips only. There is no real money anywhere in the app.
     The most points after the final wins.
 - Players who are out, or who join mid-game, watch and can switch who they follow.
 - Results go into the Hall of Fame (`/leaderboard#royale`), with titles from Stumbler to Last One Standing.
+
+## Better Together
+A cozy two-player platformer. Each player is one of two heroes with a different power:
+- **🏮 Lumo (pull)** picks up crates and puts them down on switches or as steps, and pulls Fen across gaps too wide
+  to jump (not through a closed gate).
+- **🦊 Fen (grow)** grows seeds into vines to climb, bridges over thorns and bouncy flowers.
+
+Either can stand still and let the other jump on their head. Gates stay open while their switches are pressed.
+Thorns, deep falls and the ink send you back to the last 🚩. There are three levels: **First Light** (learn the
+basics), **Bramble Bridges** (thorns, crumbly floors and a pull across a gap) and **The Rising Ink** (a climb while ink
+rises from below; a fall sends both of you back to the flag). The level is over when both heroes are in the door.
+
+The first two people in the room take the heroes; anyone else watches and can swap in between runs. Keys can be
+changed per player (⌨️), the 🔔 button or keys 1–4 send your partner a quick message, and phones get touch buttons.
+A full run from level 1 puts the pair on the Hall of Fame with their time; the host can also start from level 2 or 3
+for practice, which isn't ranked.
+
+Each browser moves its own hero (so jumping feels instant) and the server runs the rest: switches, gates, crates,
+seeds, the ink, deaths and the door.
 
 ## Sketch Clash
 - The artist picks one of three words and draws it with the brush, fill bucket, eraser, 14 colours and 4 sizes
@@ -238,6 +258,8 @@ the browser sends has a handler on the server.
 - `lib/parlor.js`, `lib/parlor-content.js`: the six talk-and-vote games, with their words, questions and prompts
 - `lib/dice.js`: Liar's Dice engine and bots
 - `lib/botkit.js`, `lib/bot-brains.js`, `lib/doodles.js`: bots for the games above (the shared controls, and how each game's bots play)
+- `lib/coop.js`, `public/coop-shared.js`, `public/coop.js`: Better Together (server rules; physics and levels shared by
+  server and browser; the game screen)
 - `public/royale-shared.js`: Party Royale rules and course geometry, shared by the server and the browser
 - `server.js`: Express and Socket.IO server, rooms, host controls, timer loop, ranking
 - `public/`: lobby (`index.html`), poker table (`table.html`, `table.js`), house games (`casino.html`, `casino.js`),
