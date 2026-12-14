@@ -55,7 +55,8 @@ function makeRun(startLevel = 0) {
       CS.step(me[r], { ...inp, jp: inp.jp }, W, 1 / 60, boxes, [{ x: me[o].x - 2, y: me[o].y, w: P.W + 4 }]);
       inp.jp = false;
       g.move(ids[r], { ...me[r], f: me[r].face, c: me[r].climb, n: n[r] });
-      const hz = CS.hazard(me[r], W, st.ink);
+      const hz = CS.hazard(me[r], W, st.ink, { gloom: st.gl, hot: CS.bossPlan(run.lv, st.bs, now).hot });
+      if (hz && process.env.DBG) console.log('hazard', r, hz, run.level, (me[r].x / T).toFixed(1), ((me[r].y + P.H) / T).toFixed(2), st.bs && st.bs.st);
       if (hz) { g.die(ids[r]); handle(); }
     }
     now += 1000 / 60;
@@ -96,7 +97,7 @@ function makeRun(startLevel = 0) {
   };
   const onHead = (r, o) => { go(r, Math.floor(cx(o) / T)); hop(r); assert.ok(Math.abs(me[r].y + P.H - me[o].y) < 2, r + ' stands on ' + o + "'s head"); };
   const wait = ms => { for (let i = 0; i < ms / (1000 / 60); i++) sim(); };
-  return { g, run, me, go, goAll, jump, hop, power, climb, onHead, wait, until, settle, cx, input, stop };
+  return { g, run, me, go, goAll, jump, hop, power, climb, onHead, wait, until, settle, cx, input, stop, now: () => now };
 }
 
 // each level's walkthrough: R is the harness, g.run the duo's state
@@ -356,6 +357,127 @@ WALK[9] = R => { // The Last Light
   until(() => g.phase === 'clear', 30, 'level 10 clear');
 };
 
+
+// ---- the bosses: both players steer every frame, stepping out of the red shadows and onto the switches
+const crateInfo = g => g.crates.map(c => [(c.x / T).toFixed(1), (c.y / T).toFixed(1), c.by]).join(';');
+function bossFight(R, opts) {
+  const { run: g, me, input, until, cx, power } = R;
+  const B = g.lv.boss;
+  const order = ['floor', 'low', 'high'];
+  const Y = opts.levels; // feet rows for floor / low / high
+  const levelOf = r => {
+    const feet = me[r].y + P.H;
+    if (opts.ledge && cx(r) < opts.ledge * T + 14 && Math.abs(feet - Y.high * T) < 3) return 'ledge';
+    for (const k of order) if (Y[k] != null && Math.abs(feet - Y[k] * T) < 3) return k;
+    return null;
+  };
+  const boardOf = (r, lvl) => (lvl === 'floor' ? [B.x0, B.x1 - 1] : opts.boards[lvl].find(([a, b]) => cx(r) >= a * T - P.W / 2 && cx(r) <= (b + 1) * T + P.W / 2));
+  const stuck = { lumo: { n: 0, x: 0 }, fen: { n: 0, x: 0 } };
+  const steer = (r, tx) => {
+    const d = (tx + 0.5) * T - cx(r), brake = (me[r].vx * me[r].vx) / (2 * P.ACC) + 1;
+    input[r] = { l: d < -brake, r: d > brake };
+    // walking into something (a crate): hop over it
+    const k = stuck[r];
+    if (Math.abs(d) >= 3 && me[r].ground && Math.abs(cx(r) - k.x) < 0.5) { if (++k.n > 4) { input[r].j = input[r].jp = true; k.n = 0; } } else k.n = 0;
+    k.x = cx(r);
+    return Math.abs(d) < 3 && Math.abs(me[r].vx) < 1;
+  };
+  const playerAt = (tx, feet) => ({ x: (tx + 0.5) * T - P.W / 2, y: feet - P.H, w: P.W, h: P.H }); // tx may be fractional
+  const threat = (tx, feet, rects) => { const p = playerAt(tx, feet); return rects.some(q => q.x < p.x + p.w + 6 && q.x + q.w > p.x - 6 && q.y < p.y + p.h && q.y + q.h > p.y); };
+  // go to tile tx on a level, hopping up through the boards or walking off their edges
+  const nav = (r, tx, lvl, rects) => {
+    if (!me[r].ground) return false;
+    const cur = levelOf(r);
+    if (cur === 'ledge') { if (rects.tide) steer(r, 2); else steer(r, opts.ledge + 1); return false; }
+    if (!cur) return false;
+    const ci = order.indexOf(cur), ti = order.indexOf(lvl), sup = boardOf(r, cur);
+    if (!sup) { steer(r, Math.round(cx(r) / T) + 1); return false; }
+    if (ci === ti) {
+      // the nearest safe tile on this board to where we're headed
+      const feet = me[r].y + P.H, lo = sup ? sup[0] : B.x0, hi = sup ? sup[1] : B.x1 - 1;
+      let best = Math.max(lo, Math.min(hi, tx));
+      if (threat(best, feet, rects) || threat(cx(r) / T - 0.5, feet, rects)) {
+        const here = Math.round(cx(r) / T - 0.5);
+        let found = null;
+        for (let d = 0; d <= hi - lo && found == null; d++) for (const c of [here - d, here + d]) if (c >= lo && c <= hi && !threat(c, feet, rects)) { found = c; break; }
+        if (found != null) best = found;
+      }
+      // don't walk into thorns that are coming or out: wait for them to go
+      const x0 = Math.min(cx(r), (best + 0.5) * T) - 14, x1 = Math.max(cx(r), (best + 0.5) * T) + 14;
+      if (!threat(cx(r) / T - 0.5, feet, rects) && rects.some(q => q.x < x1 && q.x + q.w > x0 && q.y < feet && q.y + q.h > feet - P.H)) { R.stop(r); return false; }
+      return steer(r, best);
+    }
+    if (ti > ci) {
+      const next = order[ci + 1], boards = opts.boards[next];
+      const tb = boards.slice().sort((a, b) => Math.abs((a[0] + a[1]) / 2 - tx) - Math.abs((b[0] + b[1]) / 2 - tx))
+        .find(b => !sup || (b[0] <= sup[1] && b[1] >= sup[0]));
+      const lo = Math.max(tb[0], sup ? sup[0] : 0), hi = Math.min(tb[1], sup ? sup[1] : 99);
+      if (steer(r, Math.max(lo, Math.min(hi, tx)))) input[r] = { j: true, jp: true };
+      return false;
+    }
+    steer(r, tx < sup[0] ? sup[0] - 1 : tx > sup[1] ? sup[1] + 1 : (tx - sup[0] < sup[1] - tx ? sup[0] - 1 : sup[1] + 1));
+    return false;
+  };
+  let hits = 0;
+  until(() => {
+    const bs = g.boss, plan = CS.bossPlan(g.lv, bs, R.now()), rects = [...plan.warn, ...plan.hot];
+    rects.tide = plan.tide != null || plan.tideWarn != null;
+    rects.hot = plan.hot;
+    if (bs.st === 'down') return true;
+    for (const r of ['lumo', 'fen']) {
+      const t = opts.target(r, bs, plan, rects);
+      if (t.act) { t.act(); continue; }
+      nav(r, t.tx, t.lvl, rects);
+    }
+    if (bs.hp < (opts.lastHp ?? bs.max)) { hits++; opts.lastHp = bs.hp; }
+    if (process.env.DBG && (opts.f = (opts.f || 0) + 1) % 30 === 0) console.log('t', ((R.now() - g.levelStart) / 1000).toFixed(1), bs.st, bs.hp, 'lumo', (cx('lumo') / T).toFixed(1), ((me.lumo.y + P.H) / T).toFixed(2), me.lumo.ground, JSON.stringify(input.lumo), 'crate', crateInfo(g), 'fen', (cx('fen') / T).toFixed(1), ((me.fen.y + P.H) / T).toFixed(2));
+    return false;
+  }, 60 * 120, 'beat ' + B.name);
+  for (const r of ['lumo', 'fen']) R.stop(r);
+  assert.strictEqual(g.boss.hp, 0, B.name + ' is beaten');
+  assert.ok(g.positions().o.D, 'its den opens');
+  return hits;
+}
+
+WALK.b1 = R => { // BOSS: The Bramble King
+  const { run: g, goAll, until } = R;
+  const plates = { lumo: 10, fen: 32 }, home = { lumo: 12, fen: 30 };
+  bossFight(R, {
+    levels: { floor: 13 }, boards: {},
+    target: (r, bs) => ({ tx: bs.st === 'tired' ? plates[r] : home[r], lvl: 'floor' }),
+  });
+  goAll({ lumo: 39, fen: 40 });
+  until(() => g.phase === 'clear', 30, 'bramble clear');
+};
+
+WALK.b2 = R => { // BOSS: The Ink Leviathan
+  const { run: g, me, until, cx, power, goAll } = R;
+  const crate = () => g.crates[0], onPlate = () => !crate().by && Math.round(crate().x / T) === 12 && Math.abs(crate().y - 16 * T) < 2;
+  const lumoPlate = 23, fenPlate = 34;
+  bossFight(R, {
+    levels: { floor: 17, low: 15, high: 13 }, ledge: 5,
+    boards: { low: [[9, 12], [18, 22], [27, 31]], high: [[10, 14], [20, 24], [30, 34]] },
+    target: (r, bs, plan) => {
+      const calm = bs.st === 'tired' || bs.st === 'intro';
+      if (r === 'lumo' && calm && !onPlate()) {
+        if (crate().by === 'lumo') {
+          if (Math.abs(cx('lumo') - 11.5 * T) < 3 && me.lumo.ground && Math.abs(me.lumo.vx) < 1 && me.lumo.face === 1) return { act: () => power('lumo') };
+          if (Math.abs(cx('lumo') - 11.5 * T) < 3 && me.lumo.ground) return { act: () => { R.input.lumo = { r: true }; } };
+          return { tx: 11, lvl: 'floor' };
+        }
+        const ctx = Math.round(crate().x / T);
+        if (Math.abs(cx('lumo') - (ctx + 1.5) * T) < 10 && me.lumo.ground) return { act: () => { R.stop('lumo'); power('lumo'); } };
+        return { tx: ctx + 1, lvl: 'floor' };
+      }
+      if (bs.st === 'tired') return { tx: r === 'lumo' ? lumoPlate : fenPlate, lvl: 'floor' };
+      if (bs.st === 'intro') return { tx: r === 'lumo' ? 22 : 32, lvl: 'high' };
+      return { tx: r === 'lumo' ? 22 : 32, lvl: 'high' };
+    },
+  });
+  goAll({ lumo: 41, fen: 42 });
+  until(() => g.phase === 'clear', 30, 'leviathan clear');
+};
+
 // the whole adventure, or one level with COOP_LEVEL=n (1-based) while building levels
 {
   const only = process.env.COOP_LEVEL ? Number(process.env.COOP_LEVEL) - 1 : null;
@@ -363,8 +485,9 @@ WALK[9] = R => { // The Last Light
   const last = only ?? CS.LEVELS.length - 1;
   for (let i = only ?? 0; i <= last; i++) {
     assert.strictEqual(run.level, i, 'on level ' + (i + 1));
-    assert.ok(WALK[i], 'a walkthrough for level ' + (i + 1));
-    WALK[i](R);
+    const key = CS.LEVELS[i].key;
+    assert.ok(WALK[key], 'a walkthrough for level ' + (i + 1));
+    WALK[key](R);
     const t = run.times[run.times.length - 1];
     console.log(`coop level ${i + 1} ok ${(t.ms / 1000).toFixed(1)}s (par ${CS.LEVELS[i].par}s) ${'★'.repeat(t.stars)}`);
     if (only != null) process.exit(0);
@@ -416,6 +539,50 @@ WALK[9] = R => { // The Last Light
   console.log('coop rules ok');
 }
 
+// ---- the Gloom and the bosses
+{
+  const g = new CoopGame('c4', 'h');
+  let now = 1e6; g.clock = () => now;
+  g.join('h', 'Host'); g.join('f', 'F');
+  const gl = CS.LEVELS.findIndex(l => l.chase);
+  g.setSettings({ start: gl }); g.start();
+  const run = g.run;
+  const x0 = run.positions().gl;
+  for (let i = 0; i < 150; i++) { now += 100; g.tick(); }
+  assert.ok(run.positions().gl > x0 + 2 * T, 'the Gloom creeps in: ' + x0 + ' -> ' + run.positions().gl);
+  g.events = []; g.die('f');
+  assert.strictEqual(g.events.filter(e => e.k === 'spawn').length, 2, 'the Gloom sends both back');
+  assert.ok(run.positions().gl <= 0, 'and drops back');
+  assert.strictEqual(CS.hazard({ x: 10, y: 100 }, CS.world(run.lv), null, { gloom: 40 }), 'gloom');
+  // later levels are less forgiving
+  assert.ok(CS.parse(CS.LEVELS.length - 2).gate < CS.parse(0).gate && CS.parse(CS.LEVELS.length - 2).crumble < CS.parse(0).crumble);
+  // a boss: attacks, tires, and is struck only when every switch is pressed while it's tired
+  const bi = CS.LEVELS.findIndex(l => l.boss);
+  g.toLobby(); g.toLobby(); g.setSettings({ start: bi }); g.start();
+  const b = g.run, B = b.lv.boss;
+  assert.strictEqual(b.positions().bs.st, 'intro');
+  now += B.intro + 10; g.tick();
+  assert.strictEqual(b.boss.st, 'attack');
+  const seenHot = [];
+  for (let t = 0; t < B.phases[0].len; t += 50) { const p = CS.bossPlan(b.lv, b.boss, now + t); seenHot.push(...p.hot); }
+  assert.ok(seenHot.length > 0, 'it attacks');
+  assert.ok(CS.bossPlan(b.lv, b.boss, now + 1234).warn.length >= 0);
+  const plates = b.lv.plates.A.map(i => ({ x: (i % b.lv.w) * T + 6, y: Math.floor(i / b.lv.w) * T + T - P.H }));
+  g.move('h', { ...plates[0], n: b.pos.lumo.n });
+  now += B.phases[0].len + 10; g.tick();
+  assert.strictEqual(b.boss.st, 'tired');
+  now += 100; g.tick();
+  assert.strictEqual(b.boss.hp, B.hp, 'one switch is not enough');
+  g.move('f', { ...plates[1], n: b.pos.fen.n });
+  now += 100; g.tick();
+  assert.strictEqual(b.boss.hp, B.hp - 1, 'both switches strike');
+  assert.strictEqual(b.boss.st, 'hurt');
+  now += 1600; g.tick();
+  assert.strictEqual(b.boss.st, 'attack'); assert.strictEqual(b.boss.ph, 1, 'it gets fiercer');
+  assert.ok(!b.positions().o.D, 'the den stays shut');
+  console.log('coop gloom and bosses ok');
+}
+
 // ---- 30 players: 15 duos race, each in its own world, and the results rank them
 {
   const g = new CoopGame('c3', 'p0');
@@ -464,15 +631,16 @@ WALK[9] = R => { // The Last Light
   assert.strictEqual(pl.length, 4, 'only players who cleared a level are listed');
   assert.strictEqual(pl[0].clears, 2);
   assert.ok(pl[0].stars >= 2 && pl[0].stars <= 6);
-  const recs = rk.coopLevelRecords(CS.LEVELS.length);
+  const recs = rk.coopLevelRecords(CS.LEVELS.map(l => l.key));
   assert.strictEqual(recs[0].length, 2, 'two duos have a level 1 time');
   assert.strictEqual(recs[0][0].names.length, 2);
   assert.strictEqual(recs[1].length, 1);
   assert.deepStrictEqual(rk.coopLeaderboard(), [], 'no full runs yet');
   // a full run (all levels from level 1) goes on the fastest-runs board
-  const full = { id: 'x', played: 1, winners: ['a', 'b'], standings: ['a', 'b'].map((id, k) => ({ id, name: id, partner: k ? 'a' : 'b', place: 1, time: 600000, cleared: CS.LEVELS.length, levels: CS.LEVELS.map((_, i) => ({ i, ms: 60000, deaths: 0, stars: 3 })) })) };
+  const full = { id: 'x', played: 1, winners: ['a', 'b'], standings: ['a', 'b'].map((id, k) => ({ id, name: id, partner: k ? 'a' : 'b', place: 1, time: 600000, fullLevels: CS.LEVELS.length, cleared: CS.LEVELS.length, levels: CS.LEVELS.map((l, i) => ({ i, key: l.key, ms: 60000, deaths: 0, stars: 3 })) })) };
   rk.applyParty('coop', full);
-  assert.strictEqual(rk.coopLeaderboard().length, 1, 'one row per duo');
+  assert.strictEqual(rk.coopLeaderboard(50, CS.LEVELS.length).length, 1, 'one row per duo');
+  assert.strictEqual(rk.coopLeaderboard(50, 10).length, 0, 'a run through a different set of levels is kept apart');
   assert.strictEqual(rk.coopPlayers()[0].stars, CS.LEVELS.length * 3);
   assert.strictEqual(rk.partyBadge('coop', 'a').title, 'Better Together');
   g.toLobby();

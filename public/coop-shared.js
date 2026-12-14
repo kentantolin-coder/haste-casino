@@ -29,7 +29,7 @@
   }
   const LEVELS = [
     {
-      name: 'First Light', theme: 0, sub: 'Learn the ropes together', par: 60,
+      key: '0', name: 'First Light', theme: 0, sub: 'Learn the ropes together', par: 60,
       map: build(70, 14, (fill, put) => {
         fill(0, 12, 69, 13, '#');
         put(2, 11, '1'); put(4, 11, '2'); put(7, 11, 'm');
@@ -57,7 +57,7 @@
       },
     },
     {
-      name: 'Bramble Bridges', theme: 1, sub: 'Thorns, crumbly floors and a gap too wide to jump', par: 75,
+      key: '1', name: 'Bramble Bridges', theme: 1, sub: 'Thorns, crumbly floors and a gap too wide to jump', par: 75,
       map: build(80, 14, (fill, put) => {
         fill(0, 10, 8, 13, '#');
         put(2, 9, '1'); put(4, 9, '2'); put(6, 9, 'm'); put(8, 9, '>');
@@ -85,7 +85,7 @@
       },
     },
     {
-      name: 'The Rising Ink', theme: 2, sub: 'Climb before the ink catches you', par: 80,
+      key: '2', name: 'The Rising Ink', theme: 2, sub: 'Climb before the ink catches you', par: 80,
       ink: { delay: 6000, speed: 8, catchUp: 45, lead: 10, reset: 8 }, // px/s; catches up when more than `lead` rows behind
       map: build(24, 44, (fill, put) => {
         fill(0, 0, 0, 43, '#'); fill(23, 0, 23, 43, '#'); fill(1, 42, 22, 43, '#');
@@ -108,7 +108,7 @@
       },
     },
     {
-      name: 'Mossy Locks', theme: 1, sub: 'Switches, a crate and a long climb', par: 70,
+      key: '3', name: 'Mossy Locks', theme: 1, sub: 'Switches, a crate and a long climb', par: 70, gate: 1100,
       map: build(76, 14, (fill, put) => {
         fill(0, 12, 75, 13, '#');
         put(2, 11, '1'); put(4, 11, '2'); put(6, 11, 'm');
@@ -139,7 +139,7 @@
       },
     },
     {
-      name: 'Crumble Cascade', theme: 0, sub: 'Floors that fall away, and a gap only a pull can cross', par: 80,
+      key: '4', name: 'Crumble Cascade', theme: 0, sub: 'Floors that fall away faster, and a gap only a pull can cross', par: 80, crumble: 400,
       map: build(84, 16, (fill, put) => {
         fill(0, 12, 9, 15, '#');
         put(2, 11, '1'); put(4, 11, '2'); put(6, 11, 'm');
@@ -168,8 +168,31 @@
       },
     },
     {
-      name: 'The Ink Well', theme: 2, sub: 'A deeper climb, and the ink is quicker', par: 95,
-      ink: { delay: 7000, speed: 10, catchUp: 45, lead: 10, reset: 8 },
+      key: 'b1', name: 'BOSS: The Bramble King', theme: 1, sub: 'Dodge his thorns, then strike together', par: 75,
+      // He attacks, then tires. While he's worn out, both switches pressed at once strike him. Three strikes win.
+      boss: { kind: 'bramble', name: 'The Bramble King', hp: 3, x0: 8, x1: 34, floor: 13, top: 0, intro: 3000,
+        phases: [
+          { len: 6800, period: 1700, warn: 1000, hot: 600, spikes: 4, lashes: 0, tired: 6500 },
+          { len: 7500, period: 1500, warn: 900, hot: 600, spikes: 4, lashes: 2, lashEvery: 2, tired: 6000 },
+          { len: 7800, period: 1300, warn: 800, hot: 550, spikes: 5, lashes: 2, lashEvery: 1, tired: 5500 },
+        ] },
+      map: build(44, 16, (fill, put) => {
+        fill(0, 13, 43, 15, '#'); fill(0, 0, 0, 12, '#'); fill(43, 0, 43, 12, '#');
+        put(2, 12, '1'); put(4, 12, '2'); put(6, 12, 'm');
+        put(10, 12, 'a'); put(32, 12, 'a'); put(13, 12, 'n');
+        fill(15, 11, 18, 11, '='); fill(25, 11, 28, 11, '=');
+        // his den, shut until he falls
+        fill(35, 0, 35, 8, '#'); fill(35, 9, 35, 12, 'D');
+        fill(39, 11, 40, 12, 'E');
+      }),
+      signs: {
+        m: 'The Bramble King! Red shadows show where his thorns strike next: step out of them, or jump the short ones.',
+        n: 'When he slumps and his heart glows, he\'s worn out. Stand on BOTH gold switches at the same time to strike him!',
+      },
+    },
+    {
+      key: '5', name: 'The Ink Well', theme: 2, sub: 'A deeper climb, and the ink is quicker', par: 95, crumble: 380,
+      ink: { delay: 7000, speed: 11, catchUp: 45, lead: 10, reset: 8 },
       map: build(26, 52, (fill, put) => {
         fill(0, 0, 0, 51, '#'); fill(25, 0, 25, 51, '#'); fill(1, 50, 24, 51, '#');
         put(3, 49, '1'); put(5, 49, '2'); put(8, 49, 'm');
@@ -202,7 +225,8 @@
       },
     },
     {
-      name: 'Drop Zone', theme: 3, sub: 'Crates fall, floors crumble, gates wait for no one', par: 80,
+      key: '6', name: 'Drop Zone', theme: 3, sub: 'The Gloom is coming. Keep moving!', par: 80, gate: 1000, crumble: 380,
+      chase: { delay: 9000, speed: 14, catchUp: 50, lead: 11, reset: 8 }, // the Gloom: a wall of dark from the left
       map: build(80, 16, (fill, put) => {
         fill(0, 13, 27, 15, '#');
         put(1, 12, '1'); put(3, 12, '2'); put(5, 12, 'm');
@@ -225,7 +249,7 @@
         fill(75, 3, 76, 4, 'E');
       }),
       signs: {
-        m: 'The crate is up on that ledge. Lumo: jump off Fen\'s head to get up there.',
+        m: 'The Gloom creeps in from the left. If it touches either of you, you both go back to the flag. The crate is up on that ledge: Lumo, jump off Fen\'s head to get up there.',
         n: 'Lumo: from the end of the ledge, drop the crate onto the switch below.',
         o: 'Stand on both switches, then run together: the floor past the gate crumbles!',
         p: 'Fen: one more vine.',
@@ -233,7 +257,8 @@
       },
     },
     {
-      name: 'Night Garden', theme: 2, sub: 'Flowers, a crumbly shelf and a wall four tiles high', par: 90,
+      key: '7', name: 'Night Garden', theme: 2, sub: 'The Gloom is faster now', par: 90, crumble: 360,
+      chase: { delay: 9000, speed: 16, catchUp: 55, lead: 10, reset: 8 },
       map: build(90, 18, (fill, put) => {
         fill(0, 15, 14, 17, '#');
         put(2, 14, '1'); put(4, 14, '2'); put(6, 14, 'm'); put(10, 14, '*');
@@ -266,7 +291,8 @@
       },
     },
     {
-      name: 'Thornstorm', theme: 3, sub: 'Boards over thorns, a crate to carry and a wall to scale', par: 95,
+      key: '8', name: 'Thornstorm', theme: 3, sub: 'Thorns, a crate to carry, and the Gloom at full speed', par: 95, gate: 950, crumble: 340,
+      chase: { delay: 8000, speed: 18, catchUp: 60, lead: 10, reset: 8 },
       map: build(96, 16, (fill, put) => {
         fill(0, 13, 9, 15, '#');
         put(2, 12, '1'); put(4, 12, '2'); put(6, 12, 'm');
@@ -295,8 +321,8 @@
       },
     },
     {
-      name: 'The Last Light', theme: 2, sub: 'Everything you\'ve learned, with the ink at your heels', par: 120,
-      ink: { delay: 8000, speed: 11, catchUp: 45, lead: 10, reset: 8 },
+      key: '9', name: 'The Last Light', theme: 2, sub: 'Everything you\'ve learned, with the ink at your heels', par: 120, gate: 900, crumble: 330,
+      ink: { delay: 8000, speed: 13, catchUp: 45, lead: 10, reset: 8 },
       map: build(28, 60, (fill, put) => {
         fill(0, 0, 0, 59, '#'); fill(27, 0, 27, 59, '#'); fill(1, 58, 26, 59, '#');
         put(3, 57, '1'); put(5, 57, '2'); put(7, 57, 'm');
@@ -330,12 +356,39 @@
         q: 'The last door. Together!',
       },
     },
+    {
+      key: 'b2', name: 'BOSS: The Ink Leviathan', theme: 2, sub: 'Climb above the tide, then strike while it rests', par: 100,
+      // The tide floods the floor while it attacks; when it rests, the crate and both of you on the three switches strike it.
+      boss: { kind: 'leviathan', name: 'The Ink Leviathan', hp: 3, x0: 6, x1: 36, floor: 17, top: 0, intro: 6000, resetCrates: true,
+        tide: { y: 14.4, warn: 1800, rise: 1200, fall: 1500 },
+        phases: [
+          { len: 9000, start: 2600, period: 1800, warn: 1000, hot: 600, spikes: 0, lashes: 1, tired: 8000 },
+          { len: 9500, start: 2600, period: 1500, warn: 900, hot: 600, spikes: 0, lashes: 2, tired: 7500 },
+          { len: 10000, start: 2600, period: 1300, warn: 850, hot: 550, spikes: 0, lashes: 3, tired: 7000 },
+        ] },
+      map: build(46, 20, (fill, put) => {
+        fill(0, 17, 45, 19, '#'); fill(0, 0, 0, 16, '#'); fill(45, 0, 45, 16, '#');
+        fill(1, 13, 4, 13, '#'); // the start ledge, above the tide
+        put(1, 12, '1'); put(3, 12, '2'); put(4, 12, 'm');
+        put(7, 16, 'k'); put(9, 16, 'n');
+        put(12, 16, 'a'); put(23, 16, 'a'); put(34, 16, 'a');
+        // boards to climb above the tide
+        fill(9, 15, 12, 15, '='); fill(18, 15, 22, 15, '='); fill(27, 15, 31, 15, '=');
+        fill(10, 13, 14, 13, '='); fill(20, 13, 24, 13, '='); fill(30, 13, 34, 13, '=');
+        fill(37, 0, 37, 10, '#'); fill(37, 11, 37, 16, 'D');
+        fill(41, 15, 42, 16, 'E');
+      }),
+      signs: {
+        m: 'The Ink Leviathan! When the dashed line appears, the tide is coming: climb to the HIGH boards. Dodge the ink it spits.',
+        n: 'When it rests, it needs all three switches at once: the crate on one, each of you on another. Lumo: it knocks the crate back after every strike!',
+      },
+    },
   ];
 
   // ---------------------------------------------------------------- parsing
   function parse(i) {
     const L = LEVELS[i], h = L.map.length, w = Math.max(...L.map.map(r => r.length));
-    const cells = [], lv = { i, name: L.name, sub: L.sub, theme: L.theme || 0, w, h, cells, crates: [], seeds: [], plates: {}, gates: {}, flags: [], exits: [], signs: [], spawns: {}, ink: L.ink || null };
+    const cells = [], lv = { i, key: L.key, name: L.name, sub: L.sub, theme: L.theme || 0, gate: L.gate || GATE_DELAY, crumble: L.crumble || CRUMBLE_MS, chase: L.chase || null, boss: L.boss || null, w, h, cells, crates: [], seeds: [], plates: {}, gates: {}, flags: [], exits: [], signs: [], spawns: {}, ink: L.ink || null };
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const c = L.map[y][x] || '.', idx = y * w + x;
       let keep = '.';
@@ -474,14 +527,59 @@
     return false;
   }
   // what kills you: thorns, falling off, or the ink
-  function hazard(pl, W, inkY) {
+  // extra: { gloom: x of the Gloom's edge, hot: the boss's attacks landing right now }
+  function hazard(pl, W, inkY, extra) {
     if (pl.y > W.lv.h * T + 40) return 'fall';
     if (inkY != null && pl.y + P.H > inkY + 6) return 'ink';
+    if (extra) {
+      if (extra.gloom != null && pl.x < extra.gloom - 4) return 'gloom';
+      for (const r of extra.hot || []) if (overlap(pl.x + 3, pl.y + 3, P.W - 6, P.H - 3, r)) return r.kind;
+    }
     const tx0 = Math.floor((pl.x + 3) / T), tx1 = Math.floor((pl.x + P.W - 3) / T), ty0 = Math.floor(pl.y / T), ty1 = Math.floor((pl.y + P.H - 1) / T);
     for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
       if (cellAt(W, tx, ty) === '^' && pl.y + P.H > ty * T + 14) return 'thorns';
     }
     return null;
+  }
+  // ---------------------------------------------------------------- bosses
+  // The boss's state comes from the server: { hp, max, st: intro|attack|tired|hurt|down, t0, ph, seed }.
+  // Its attacks follow from that and the clock alone, so every browser sees the same thorns at the same time.
+  function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  function waveRects(B, ph, seed, i) {
+    const r = rng(seed * 7919 + i * 104729 + 17), out = [], used = new Set();
+    const pick = () => {
+      for (let k = 0; k < 20; k++) {
+        const c = B.x0 + Math.floor(r() * (B.x1 - B.x0 - 1));
+        if (used.has(c) || used.has(c + 1) || used.has(c - 1)) continue;
+        used.add(c); used.add(c + 1);
+        return c;
+      }
+      return null;
+    };
+    const lashes = ph.lashes && i % (ph.lashEvery || 1) === 0 ? ph.lashes : 0;
+    for (let k = 0; k < lashes; k++) { const c = pick(); if (c != null) out.push({ x: c * T + 4, y: B.top * T, w: 2 * T - 8, h: (B.floor - B.top) * T, kind: B.kind === 'leviathan' ? 'spit' : 'lash' }); }
+    for (let k = 0; k < (ph.spikes || 0); k++) { const c = pick(); if (c != null) out.push({ x: c * T + 2, y: (B.floor - 1) * T + 12, w: 2 * T - 4, h: T - 12, kind: 'spike' }); }
+    return out;
+  }
+  function bossPlan(lv, bs, now) {
+    const out = { warn: [], hot: [], tide: null, tideWarn: null };
+    const B = lv && lv.boss;
+    if (!B || !bs || bs.st !== 'attack') return out;
+    const ph = B.phases[Math.min(bs.ph, B.phases.length - 1)], t = now - bs.t0, t1 = t - (ph.start || 0);
+    const wave = Math.floor(t1 / ph.period);
+    for (let i = Math.max(0, wave - 1); i <= wave; i++) {
+      const rel = t1 - i * ph.period;
+      if ((ph.start || 0) + i * ph.period + ph.warn + ph.hot > ph.len || rel < 0 || rel >= ph.warn + ph.hot) continue;
+      (rel < ph.warn ? out.warn : out.hot).push(...waveRects(B, ph, bs.seed, i));
+    }
+    if (B.tide) {
+      const td = B.tide, low = B.floor * T + 40, top = td.y * T;
+      if (t < td.warn) out.tideWarn = top;
+      else if (t < td.warn + td.rise) out.tide = low + (top - low) * (t - td.warn) / td.rise;
+      else if (t < ph.len - td.fall) out.tide = top;
+      else if (t < ph.len) out.tide = top + (low - top) * (t - (ph.len - td.fall)) / td.fall;
+    }
+    return out;
   }
   // the straight pull that carries Fen to (tx, ty)
   function yankVelocity(pl, tx, ty) {
@@ -501,5 +599,5 @@
     const s = at || lv.spawns[role];
     return { x: s.tx * T + (T - P.W) / 2 + (at ? (role === 'lumo' ? -10 : 10) : 0), y: (s.ty + 1) * T - P.H };
   };
-  return { T, P, ROLES, LEVELS, GATE_DELAY, CRUMBLE_MS, CRUMBLE_BACK_MS, parse, world, solid, oneWay, cellAt, fresh, step, hazard, yankVelocity, gateBetween, spawnPos, onVine };
+  return { T, P, ROLES, LEVELS, GATE_DELAY, CRUMBLE_MS, CRUMBLE_BACK_MS, bossPlan, parse, world, solid, oneWay, cellAt, fresh, step, hazard, yankVelocity, gateBetween, spawnPos, onVine };
 });

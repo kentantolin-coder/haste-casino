@@ -93,6 +93,11 @@ const sfx = {
   ping: () => { tone(988, 0.08, 'sine', 0.07); tone(1319, 0.1, 'sine', 0.07, 0.08); },
   fizzle: () => tone(180, 0.08, 'sawtooth', 0.03),
   lift: () => tone(330, 0.08, 'triangle', 0.06),
+  heart: v => { tone(58, 0.11, 'sine', 0.12 + v * 0.1); tone(52, 0.12, 'sine', 0.1 + v * 0.08, 0.16); },
+  roar: () => { tone(90, 0.6, 'sawtooth', 0.07); tone(70, 0.7, 'sawtooth', 0.06, 0.1); },
+  warn: () => tone(880, 0.05, 'square', 0.025),
+  strike: () => { [196, 262, 392, 523].forEach((f, i) => tone(f, 0.18, 'square', 0.06, i * 0.05)); tone(60, 0.4, 'sawtooth', 0.08, 0.1); },
+  victory: () => [392, 523, 659, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, 0.25, 'triangle', 0.09, i * 0.09)),
 };
 
 // ---------------------------------------------------------------- state from the server
@@ -129,7 +134,7 @@ function onState(v, prev) {
   }
   if (prev && prev.roomPhase === 'play' && v.phase === 'final' && v.result) {
     const top = (v.result.duos || [])[0];
-    if (top && top.cleared) Party.announce({ small: 'Better Together', title: v.result.duos.length > 1 ? 'Winners of the race' : (top.done ? 'All ten levels!' : 'Out of time'), name: top.names.join(' & '), sub: top.done ? `${fmtTime(top.total)} · ${top.stars} ★` : `${top.cleared} level${top.cleared === 1 ? '' : 's'} · ${top.stars} ★`, mine: v.me && v.me.duo === top.k });
+    if (top && top.cleared) Party.announce({ small: 'Better Together', title: v.result.duos.length > 1 ? 'Winners of the race' : (top.done ? 'Every level, both bosses!' : 'Out of time'), name: top.names.join(' & '), sub: top.done ? `${fmtTime(top.total)} · ${top.stars} ★` : `${top.cleared} level${top.cleared === 1 ? '' : 's'} · ${top.stars} ★`, mine: v.me && v.me.duo === top.k });
   }
 }
 function startLevel(i) {
@@ -165,6 +170,12 @@ function onEvents(list) {
     if (e.k === 'fizzle' && e.role === myRole()) { sfx.fizzle(); say(e.why === 'gate' ? 'A closed gate is in the way' : myRole() === 'fen' ? 'No seed close enough' : 'Nothing close enough to lift or pull'); }
     if (e.k === 'flag') { sfx.flag(); say('🚩 Checkpoint!'); }
     if (e.k === 'clear') { sfx.clear(); fx.banner = { title: '✨ Level cleared!', sub: `${starStr(e.stars || 1)}   ${fmtTime(e.ms)}`, until: performance.now() + 4500 }; }
+    if (e.k === 'boss') {
+      if (e.st === 'attack') { sfx.roar(); fx.shake = { at: performance.now(), amp: 6 }; }
+      if (e.st === 'tired') say(lv && lv.boss && lv.boss.kind === 'leviathan' ? '💤 It\'s resting! Crate and both of you on the switches!' : '💤 He\'s worn out! Both of you on the switches!');
+      if (e.st === 'down') { sfx.victory(); fx.banner = { title: `🏆 ${lv ? lv.boss.name : 'The boss'} is beaten!`, sub: 'The way out is open', until: performance.now() + 3500 }; }
+    }
+    if (e.k === 'bosshit') { sfx.strike(); fx.shake = { at: performance.now(), amp: 14 }; fx.strike = { at: performance.now() }; if (e.hp > 0) say(`💥 A hit! ${e.hp} more`); }
     if (e.k === 'ping') { fx.pings.push({ role: e.role, say: e.say, at: performance.now() }); sfx.ping(); }
   }
 }
@@ -203,8 +214,8 @@ function hostControls(again) {
 }
 function settingsHTML() {
   return `<h3>Start from</h3>
-      <div class="seg rc-seg co-levels">${S.levels.map(l => `<button type="button" data-start="${l.i}" class="${S.settings.start === l.i ? 'on' : ''}" ${S.isHost ? '' : 'disabled'}>${l.i + 1}. ${esc(l.name)}</button>`).join('')}</div>
-      <p class="muted small">${S.settings.start ? 'Practice: starting later still counts for level records and stars, but not for the fastest full runs.' : 'A run through all ten levels goes on the Hall of Fame with your time.'}</p>
+      <div class="seg rc-seg co-levels">${S.levels.map(l => `<button type="button" data-start="${l.i}" class="${S.settings.start === l.i ? 'on' : ''}" ${S.isHost ? '' : 'disabled'}>${l.i + 1}. ${l.boss ? '👹 ' : ''}${esc(l.name.replace('BOSS: ', ''))}</button>`).join('')}</div>
+      <p class="muted small">${S.settings.start ? 'Practice: starting later still counts for level records and stars, but not for the fastest full runs.' : 'A run through all twelve levels goes on the Hall of Fame with your time.'}</p>
       <h3>Time limit</h3>
       <div class="seg rc-seg">${S.limits.map(m => `<button type="button" data-limit="${m}" class="${S.settings.limit === m ? 'on' : ''}" ${S.isHost ? '' : 'disabled'}>${m ? m + ' min' : 'None'}</button>`).join('')}</div>
       <p class="muted small">With a limit, the race ends when time runs out: duos are ranked by levels cleared.</p>`;
@@ -213,7 +224,7 @@ function renderLobby() {
   $('stage').innerHTML = `<div class="co-lobby">
     <div class="glass co-lobby-main">
       <h2>🤝 Better Together</h2>
-      <p class="muted">A co-op adventure for duos: neither of you can finish alone. Ten levels, one door at the end of each, and you both have to walk through it. Up to 15 duos race at once, each in their own world, and see the others as ghosts.</p>
+      <p class="muted">A co-op adventure for duos: neither of you can finish alone. Twelve levels that get harder as you go, two boss fights, one door at the end of each, and you both have to walk through it. Up to 15 duos race at once, each in their own world, and see the others as ghosts.</p>
       <div class="co-roles">${roleCard('lumo')}${roleCard('fen')}</div>
       <h3>Duos</h3>
       ${duosHTML()}
@@ -224,7 +235,8 @@ function renderLobby() {
         <li>Too tall to jump? Stand still and let your partner jump on your head.</li>
         <li><b>Lumo</b> picks up crates, puts them on switches or uses them as steps, and pulls Fen across gaps.</li>
         <li><b>Fen</b> grows seeds into vines to climb, bridges to cross and flowers that bounce you high.</li>
-        <li>Gates open while their switches are pressed. Thorns, deep falls and the ink send you back to the last 🚩.</li>
+        <li>Gates open while their switches are pressed. Thorns, deep falls, the ink and the Gloom send you back to the last 🚩.</li>
+        <li>Levels get harder as you go: floors crumble faster, gates shut sooner, and the Gloom chases you from the left. Levels 6 and 12 are boss fights: dodge the red shadows, then strike together while the boss rests.</li>
         <li>Each level gives up to 3 ★: one for clearing it, one for beating its par time, one for no falls.</li>
       </ul>
       <p class="co-keys small">${keysLine()}</p>
@@ -269,7 +281,7 @@ function renderFinal() {
   const raceRows = duos.map(d => `<tr class="${mine && d.k === mine.k ? 'me' : ''}"><td>${d.place <= 3 ? MEDAL[d.place - 1] : d.place}</td><td><b>${duoName(d)}</b></td><td>${d.cleared}/${S.levels.length}</td><td>${d.stars} ★</td><td>${d.done ? fmtTime(d.total) : d.quit ? 'left' : '—'}</td></tr>`).join('');
   const myRows = mine ? mine.times.map(t => `<tr><td>${t.level + 1}. ${esc(t.name)}</td><td>${fmtTime(t.ms)}</td><td class="co-stars">${starStr(t.stars)}</td><td>${t.deaths ? `${t.deaths} 💫` : '<span class="muted">none</span>'}</td></tr>`).join('') : '';
   $('stage').innerHTML = `<div class="co-final">
-    <div class="qz-champ"><div class="crown">🤝</div><small>${duos.length > 1 ? 'Race winners' : top && top.done ? 'All ten levels' : 'Your run'}</small>
+    <div class="qz-champ"><div class="crown">🤝</div><small>${duos.length > 1 ? 'Race winners' : top && top.done ? 'All twelve levels' : 'Your run'}</small>
       <h2>${top ? duoName(top) : ''}</h2><span>${top ? (top.done ? fmtTime(top.total) : `${top.cleared} level${top.cleared === 1 ? '' : 's'}`) + ` · ${top.stars} ★` : ''}</span></div>
     ${duos.length > 1 ? `<div class="glass qz-results"><h3>🏁 The race</h3><table class="qz-table"><thead><tr><th></th><th>Duo</th><th>Levels</th><th>Stars</th><th>Time</th></tr></thead><tbody>${raceRows}</tbody></table></div>` : ''}
     ${mine ? `<div class="glass qz-results"><h3>Your levels</h3>${myRows ? `<table class="qz-table"><thead><tr><th>Level</th><th>Time</th><th>Stars</th><th>Falls</th></tr></thead><tbody>${myRows}</tbody></table>` : '<p class="muted">No levels cleared this time.</p>'}
@@ -284,7 +296,7 @@ function renderFinal() {
   fetch('/api/leaderboard').then(x => x.json()).then(all => {
     const list = (all.coop || []).slice(0, 8), el = $('coHof');
     if (!el) return;
-    el.innerHTML = list.length ? `<table class="qz-table"><tbody>${list.map(d => `<tr><td>${d.place <= 3 ? MEDAL[d.place - 1] : d.place}</td><td><b>${d.names.map(esc).join(' &amp; ')}</b></td><td>${fmtTime(d.time)}</td></tr>`).join('')}</tbody></table>` : 'No full runs yet. Clear all ten levels from level 1 to be the first!';
+    el.innerHTML = list.length ? `<table class="qz-table"><tbody>${list.map(d => `<tr><td>${d.place <= 3 ? MEDAL[d.place - 1] : d.place}</td><td><b>${d.names.map(esc).join(' &amp; ')}</b></td><td>${fmtTime(d.time)}</td></tr>`).join('')}</tbody></table>` : 'No full runs yet. Clear all twelve levels from level 1 to be the first!';
   }).catch(() => {});
 }
 // which duo I raced in
@@ -389,8 +401,9 @@ function simulate(dt) {
   if (ev.jump) sfx.jump();
   if (ev.land) sfx.land();
   if (ev.bounce) { sfx.bounce(); fx.sparks.push({ x: me.x + P.W / 2, y: me.y + P.H, at: performance.now(), color: '#ff7ab6' }); }
-  const ink = snaps.length ? snaps[snaps.length - 1].ink : null;
-  if (CS.hazard(me, world, ink)) { dying = true; Party.emit('co:die'); setTimeout(() => { dying = false; }, 2500); }
+  const sn = snaps.length ? snaps[snaps.length - 1] : null, ink = sn ? sn.ink : null;
+  const extra = sn ? { gloom: sn.gl, hot: lv.boss ? CS.bossPlan(lv, sn.bs, Party.now()).hot : [] } : null;
+  if (CS.hazard(me, world, ink, extra)) { dying = true; Party.emit('co:die'); setTimeout(() => { dying = false; }, 2500); }
 }
 
 // partner and crates, smoothed between server updates
@@ -408,7 +421,7 @@ function lerpSnap() {
     p[r] = [pa[0] + (pb[0] - pa[0]) * k, pa[1] + (pb[1] - pa[1]) * k, pb[2], pb[3], pb[4], pb[5], pb[6]];
   }
   const c = b.c.map((cb, i) => { const ca = a.c[i]; return ca && !cb[2] ? [ca[0] + (cb[0] - ca[0]) * k, ca[1] + (cb[1] - ca[1]) * k, cb[2]] : cb; });
-  return { p, c, ink: a.ink != null ? a.ink + (b.ink - a.ink) * k : null, w: b.w, s: b.s, gh: b.gh || [] };
+  return { p, c, ink: a.ink != null && b.ink != null ? a.ink + (b.ink - a.ink) * k : b.ink, gl: a.gl != null && b.gl != null ? a.gl + (b.gl - a.gl) * k : b.gl, bs: b.bs, w: b.w, s: b.s, gh: b.gh || [] };
 }
 function posOf(role) {
   if (role === myRole() && me) return { x: me.x, y: me.y };
@@ -434,7 +447,8 @@ function draw(now) {
   for (const r of ['lumo', 'fen']) if (L.p[r]) pos[r] = { x: L.p[r][0], y: L.p[r][1], f: L.p[r][4], c: L.p[r][5], g: L.p[r][6], vx: L.p[r][2], vy: L.p[r][3] };
   if (me && myRole()) pos[myRole()] = { x: me.x, y: me.y, f: me.face, c: me.climb, g: me.ground, vx: me.vx, vy: me.vy, fly: me.fly };
   // camera: on you (or between the two of them when watching)
-  const sc = Math.min(H / (11.5 * T), W / ((W < H ? 11 : 15) * T)); // portrait phones see fewer, bigger tiles
+  let sc = Math.min(H / (11.5 * T), W / ((W < H ? 11 : 15) * T)); // portrait phones see fewer, bigger tiles
+  if (lv.boss && W > H) sc = Math.max(sc * 0.45, Math.min(H / ((lv.h + 0.5) * T), W / (lv.w * T))); // the whole arena, boss and all
   const vw = W / sc, vh = H / sc;
   let fx_ = null;
   if (myRole() && pos[myRole()]) fx_ = { x: pos[myRole()].x + P.W / 2, y: pos[myRole()].y + P.H / 2 - 20 };
@@ -455,7 +469,9 @@ function draw(now) {
     for (let px = 0; px <= W + 20; px += 20) x.lineTo(px, H * (0.62 + k * 0.1) + Math.sin((px / sc + cam.x * par) / (160 + k * 60)) * 40 * sc);
     x.lineTo(W, H); x.fill();
   }
-  x.save(); x.scale(sc, sc); x.translate(-Math.round(cam.x), -Math.round(cam.y));
+  let shx = 0, shy = 0;
+  if (fx.shake) { const k = 1 - (now - fx.shake.at) / 500; if (k > 0) { shx = (Math.random() - 0.5) * fx.shake.amp * k; shy = (Math.random() - 0.5) * fx.shake.amp * k; } else fx.shake = null; }
+  x.save(); x.scale(sc, sc); x.translate(-Math.round(cam.x + shx), -Math.round(cam.y + shy));
   const c0 = Math.max(0, Math.floor(cam.x / T) - 1), c1 = Math.min(lv.w - 1, Math.ceil((cam.x + vw) / T) + 1);
   const r0 = Math.max(0, Math.floor(cam.y / T) - 1), r1 = Math.min(lv.h - 1, Math.ceil((cam.y + vh) / T) + 1);
   const t = now / 1000;
@@ -539,6 +555,18 @@ function draw(now) {
   for (const p of fx.poofs) { const k = (now - p.at) / 600; x.globalAlpha = 1 - k; x.fillStyle = p.color; for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28; x.beginPath(); x.arc(p.x + Math.cos(a) * 30 * k, p.y + Math.sin(a) * 30 * k, 5 * (1 - k) + 1, 0, 7); x.fill(); } x.globalAlpha = 1; }
   fx.sparks = fx.sparks.filter(p => now - p.at < 500);
   for (const p of fx.sparks) { const k = (now - p.at) / 500; x.globalAlpha = 1 - k; x.fillStyle = p.color; for (let i = 0; i < 6; i++) { x.beginPath(); x.arc(p.x + (i - 2.5) * 8 * k * 2, p.y - 20 * k, 3, 0, 7); x.fill(); } x.globalAlpha = 1; }
+  // the boss and its attacks
+  if (lv.boss) drawBoss(x, L, now, t, vw, vh);
+  // the Gloom
+  if (L.gl != null && L.gl > cam.x - 40) {
+    const G = L.gl;
+    const gg = x.createLinearGradient(G - 120, 0, G + 10, 0); gg.addColorStop(0, '#05010cff'); gg.addColorStop(0.75, '#140a2aee'); gg.addColorStop(1, '#2a124a00');
+    x.fillStyle = gg; x.beginPath(); x.moveTo(cam.x - 20, cam.y - 20);
+    for (let py = cam.y - 20; py <= cam.y + vh + 20; py += 14) x.lineTo(G + Math.sin(py / 22 + t * 4) * 8 + Math.sin(py / 9 - t * 7) * 3, py);
+    x.lineTo(cam.x - 20, cam.y + vh + 20); x.fill();
+    x.fillStyle = '#ff4f6d';
+    for (let k = 0; k < 4; k++) { const ey = cam.y + vh * (0.2 + k * 0.2) + Math.sin(t * 2 + k) * 10, ex = G - 30 - (k % 2) * 25; if (Math.sin(t * 1.3 + k * 2) > -0.6) { x.beginPath(); x.ellipse(ex - 6, ey, 4, 2.5, 0, 0, 7); x.ellipse(ex + 6, ey, 4, 2.5, 0, 0, 7); x.fill(); } }
+  }
   // the ink
   if (L.ink != null) {
     const Y = L.ink;
@@ -548,6 +576,8 @@ function draw(now) {
     x.lineTo(cam.x + vw + 20, cam.y + vh + 10); x.fill();
   }
   x.restore();
+  drawStress(x, W, H, L, now, sc);
+  if (lv.boss && L.bs) drawBossBar(x, W, H, L.bs);
   // partner off screen
   const other = mr === 'lumo' ? 'fen' : mr === 'fen' ? 'lumo' : null;
   if (other && pos[other]) {
@@ -565,6 +595,115 @@ function draw(now) {
     x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = `bold ${Math.round(H * 0.06)}px Cinzel, serif`; x.fillText(fx.banner.title, W / 2, H * 0.4);
     x.font = `${Math.round(H * 0.03)}px Inter, sans-serif`; x.fillStyle = '#ffe9b0'; x.fillText(fx.banner.sub || '', W / 2, H * 0.47); x.globalAlpha = 1;
   }
+}
+// ---- bosses
+function bossDen() {
+  const g = lv.gates.D || [], gx = Math.max(...g.map(i => i % lv.w)), B = lv.boss;
+  return { x0: (gx + 1) * T, x1: (lv.w - 1) * T, top: 2 * T, floor: B.floor * T };
+}
+function drawBoss(x, L, now, t, vw, vh) {
+  const B = lv.boss, bs = L.bs || { st: 'intro', hp: B.hp, max: B.hp, t0: 0, ph: 0, seed: 1 };
+  const plan = CS.bossPlan(lv, bs, Party.now()), d = bossDen();
+  const cx = (d.x0 + d.x1) / 2, age = Party.now() - bs.t0;
+  // warnings: red shadows, pulsing faster as they're about to land
+  for (const r of plan.warn) {
+    const p = 0.25 + 0.2 * Math.sin(now / 70);
+    x.fillStyle = `rgba(255,40,60,${p * (r.kind === 'spike' ? 1 : 0.6)})`;
+    if (r.kind === 'spike') x.fillRect(r.x, r.y - 6, r.w, r.h + 6);
+    else { x.fillRect(r.x, r.y, r.w, r.h); x.fillStyle = '#ff3c50'; x.font = 'bold 16px Inter, sans-serif'; x.textAlign = 'center'; x.fillText('⚠', r.x + r.w / 2, r.y + r.h - 8); }
+  }
+  for (const r of plan.hot) {
+    if (r.kind === 'spike') {
+      x.fillStyle = '#5a8a3a';
+      for (let k = 0; k < r.w; k += 10) { x.beginPath(); x.moveTo(r.x + k, r.y + r.h); x.lineTo(r.x + k + 5, r.y - 8); x.lineTo(r.x + k + 10, r.y + r.h); x.fill(); }
+      x.fillStyle = '#c8e68a'; for (let k = 0; k < r.w; k += 10) x.fillRect(r.x + k + 4, r.y - 8, 2, 4);
+    } else if (r.kind === 'lash') {
+      const g = x.createLinearGradient(r.x, 0, r.x + r.w, 0); g.addColorStop(0, '#2e4a1e'); g.addColorStop(0.5, '#6aa040'); g.addColorStop(1, '#2e4a1e');
+      x.fillStyle = g; x.fillRect(r.x + 6, r.y, r.w - 12, r.h);
+      x.fillStyle = '#c8e68a'; for (let y = r.y + 10; y < r.y + r.h; y += 18) { x.beginPath(); x.moveTo(r.x + 6, y); x.lineTo(r.x - 2, y + 5); x.lineTo(r.x + 6, y + 9); x.fill(); x.beginPath(); x.moveTo(r.x + r.w - 6, y + 8); x.lineTo(r.x + r.w + 2, y + 13); x.lineTo(r.x + r.w - 6, y + 17); x.fill(); }
+    } else {
+      const g = x.createLinearGradient(r.x, 0, r.x + r.w, 0); g.addColorStop(0, '#3b1d6b00'); g.addColorStop(0.3, '#6a3bc0'); g.addColorStop(0.5, '#b88cff'); g.addColorStop(0.7, '#6a3bc0'); g.addColorStop(1, '#3b1d6b00');
+      x.fillStyle = g; x.fillRect(r.x, r.y, r.w, r.h);
+      x.fillStyle = '#d9c2ff'; for (let k = 0; k < 6; k++) { const yy = r.y + ((now / 3 + k * 70) % r.h); x.beginPath(); x.arc(r.x + r.w / 2 + Math.sin(k + now / 90) * 8, yy, 5, 0, 7); x.fill(); }
+    }
+  }
+  // the tide is coming
+  if (plan.tideWarn != null) {
+    x.strokeStyle = `rgba(190,140,255,${0.5 + 0.4 * Math.sin(now / 90)})`; x.lineWidth = 3; x.setLineDash([12, 8]); x.lineDashOffset = -now / 30;
+    x.beginPath(); x.moveTo(cam.x, plan.tideWarn); x.lineTo(cam.x + vw, plan.tideWarn); x.stroke(); x.setLineDash([]);
+    x.fillStyle = '#e8d8ff'; x.font = 'bold 14px Inter, sans-serif'; x.textAlign = 'center'; x.fillText('⚠ THE TIDE IS COMING: GET HIGH! ⚠', cam.x + vw / 2, plan.tideWarn - 10);
+  }
+  // the strike: beams from the switches to the boss
+  if (fx.strike && now - fx.strike.at < 700) {
+    const k = 1 - (now - fx.strike.at) / 700;
+    x.strokeStyle = `rgba(255,230,120,${k})`; x.lineWidth = 6 * k + 2;
+    for (const i of lv.plates.A || []) { const px = (i % lv.w + 0.5) * T, py = Math.floor(i / lv.w) * T + T; x.beginPath(); x.moveTo(px, py); x.lineTo(cx, d.floor - 3 * T); x.stroke(); }
+  }
+  // the boss itself
+  if (bs.st === 'down') { const k = Math.min(1, age / 1500); x.globalAlpha = 1 - k; }
+  const hurt = bs.st === 'hurt' && Math.floor(now / 80) % 2 === 0, tired = bs.st === 'tired';
+  x.save(); x.translate(cx, d.floor);
+  if (B.kind === 'bramble') {
+    const sway = tired ? 0 : Math.sin(t * 2) * 4, slump = tired ? 18 : 0, size = 1 + (bs.max - bs.hp) * 0.04;
+    x.scale(size, size);
+    x.fillStyle = hurt ? '#fff' : '#2f5a22';
+    for (let k = 0; k < 9; k++) { const a = -Math.PI / 2 + (k - 4) * 0.33; x.beginPath(); x.ellipse(Math.cos(a) * 52 + sway, -100 + slump + Math.sin(a) * 52, 40, 30, a, 0, 7); x.fill(); }
+    x.fillStyle = hurt ? '#fff' : '#3f7a2c'; x.beginPath(); x.ellipse(sway, -90 + slump, 66, 80, 0, 0, 7); x.fill();
+    x.fillStyle = '#c8e68a'; for (let k = 0; k < 14; k++) { const a = k / 14 * 6.28; const px = Math.cos(a) * 70 + sway, py = -90 + slump + Math.sin(a) * 84; x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(a) * 14, py + Math.sin(a) * 14); x.lineTo(px + Math.cos(a + 0.3) * 4, py + Math.sin(a + 0.3) * 4); x.fill(); }
+    // crown
+    x.fillStyle = '#ffd23f'; x.beginPath(); x.moveTo(-30 + sway, -160 + slump); for (let k = 0; k < 5; k++) { x.lineTo(-30 + k * 15 + 7 + sway, -186 + slump); x.lineTo(-30 + (k + 1) * 15 + sway, -160 + slump); } x.fill();
+    // eyes, and the heart that glows when he's worn out
+    x.fillStyle = tired ? '#ffe28a' : '#ff3c3c';
+    for (const s of [-1, 1]) { x.beginPath(); x.ellipse(s * 22 + sway, -110 + slump, 9, tired ? 3 : 7, 0, 0, 7); x.fill(); }
+    if (tired) { const p = 0.6 + 0.4 * Math.sin(now / 120); x.fillStyle = `rgba(255,120,170,${p})`; x.beginPath(); x.arc(sway, -60 + slump, 16, 0, 7); x.fill(); x.fillStyle = '#fff'; x.font = '16px sans-serif'; x.textAlign = 'center'; x.fillText('💤', 50, -150); }
+  } else {
+    // the Leviathan rises out of its pool
+    const rise = tired ? 30 : 0, sway = Math.sin(t * 1.5) * 10;
+    x.fillStyle = '#14082a'; x.fillRect(-(d.x1 - d.x0) / 2, -12, d.x1 - d.x0, 40);
+    x.strokeStyle = hurt ? '#fff' : '#4a2a8a'; x.lineWidth = 46; x.lineCap = 'round';
+    x.beginPath(); x.moveTo(-20, 0); x.bezierCurveTo(-60, -80 + rise, 40 + sway, -120 + rise, sway, -190 + rise); x.stroke();
+    x.strokeStyle = hurt ? '#fff' : '#6a3bc0'; x.lineWidth = 18; x.stroke(); x.lineCap = 'butt';
+    x.fillStyle = hurt ? '#fff' : '#4a2a8a'; x.beginPath(); x.ellipse(sway, -200 + rise, 42, 30, tired ? 0.5 : -0.2, 0, 7); x.fill();
+    x.fillStyle = tired ? '#ffe28a' : '#ff5af0'; x.beginPath(); x.ellipse(sway + 14, -208 + rise, 9, tired ? 2 : 7, 0, 0, 7); x.fill();
+    x.fillStyle = '#d9c2ff'; for (let k = 0; k < 4; k++) { x.beginPath(); x.moveTo(sway - 30 + k * 14, -180 + rise); x.lineTo(sway - 24 + k * 14, -168 + rise); x.lineTo(sway - 18 + k * 14, -180 + rise); x.fill(); }
+    if (tired) { x.fillStyle = '#fff'; x.font = '16px sans-serif'; x.textAlign = 'center'; x.fillText('💤', sway + 50, -240 + rise); }
+  }
+  x.restore(); x.globalAlpha = 1;
+}
+function drawBossBar(x, W, H, bs) {
+  const B = lv.boss, w = Math.min(420, W * 0.6), X = (W - w) / 2, Y = Math.max(54, H * 0.09);
+  const d = Math.min(2, window.devicePixelRatio || 1);
+  x.fillStyle = '#000b'; rr(x, X - 10, Y - 24 * d, w + 20, 36 * d + 8, 10); x.fill();
+  x.fillStyle = '#ffe9b0'; x.font = `bold ${13 * d}px Cinzel, serif`; x.textAlign = 'center';
+  const st = bs.st === 'tired' ? '  💤 strike now!' : bs.st === 'down' ? '  🏆 beaten!' : bs.st === 'intro' ? '  …it wakes' : '';
+  x.fillText(B.name + st, W / 2, Y - 6 * d);
+  for (let k = 0; k < bs.max; k++) {
+    const sw = (w - (bs.max - 1) * 6) / bs.max, sx = X + k * (sw + 6);
+    x.fillStyle = '#3a1010'; rr(x, sx, Y, sw, 9 * d, 4); x.fill();
+    if (k < bs.hp) { x.fillStyle = bs.st === 'tired' ? '#ffd23f' : '#e0503d'; rr(x, sx, Y, sw, 9 * d, 4); x.fill(); }
+  }
+}
+// ---- stress: a red edge and a heartbeat when danger is close
+let beatAt = 0;
+function drawStress(x, W, H, L, now, sc) {
+  if (!me || !myRole() || S.phase !== 'play') return;
+  let danger = 0;
+  const feet = me.y + P.H;
+  if (L.ink != null) danger = Math.max(danger, 1 - (L.ink - feet) / (5 * T));
+  if (L.gl != null) danger = Math.max(danger, 1 - (me.x - L.gl) / (7 * T));
+  if (lv.boss && L.bs) {
+    const plan = CS.bossPlan(lv, L.bs, Party.now()), box = { x: me.x - 10, y: me.y, w: P.W + 20, h: P.H };
+    const on = rs => rs.some(r => r.x < box.x + box.w && r.x + r.w > box.x && r.y < box.y + box.h && r.y + r.h > box.y);
+    if (on(plan.hot)) danger = 1; else if (on(plan.warn)) danger = Math.max(danger, 0.75);
+    if (plan.tideWarn != null && feet > plan.tideWarn) danger = Math.max(danger, 0.6);
+  }
+  danger = Math.max(0, Math.min(1, danger));
+  if (danger < 0.05) return;
+  const pulse = 0.75 + 0.25 * Math.sin(now / (120 - danger * 50));
+  const g = x.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
+  g.addColorStop(0, 'rgba(160,0,20,0)'); g.addColorStop(1, `rgba(170,0,25,${danger * 0.55 * pulse})`);
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  if (danger > 0.3 && now - beatAt > 950 - danger * 450) { beatAt = now; sfx.heart(danger); }
 }
 function hint(x, role, L) {
   const cx = me.x + P.W / 2, cy = me.y + P.H / 2;

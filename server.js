@@ -47,6 +47,7 @@ const isParlor = g => g instanceof ParlorGame;
 const isDice = g => g instanceof DiceGame;
 const isCoop = g => g instanceof CoopGame;
 const isCoil = g => g instanceof CoilGame;
+const CS_LEVELS = require('./public/coop-shared.js').LEVELS;
 const isParty = g => isQuiz(g) || isRace(g) || isBingo(g) || isSketch(g) || isRoyale(g) || isParlor(g) || isDice(g) || isCoop(g) || isCoil(g);
 const PAGES = { quiz: 'quiz.html', race: 'race.html', bingo: 'bingo.html', sketch: 'sketch.html', royale: 'royale.html', dice: 'dice.html', coop: 'coop.html', coil: 'coil.html',
   ...Object.fromEntries(Object.keys(PARLOR_MODES).map(k => [k, 'parlor.html'])) };
@@ -92,7 +93,7 @@ app.post('/api/create', (req, res) => {
 app.get('/api/leaderboard', (req, res) => res.json({ players: rankings.leaderboard(100), tiers: TIERS, quiz: rankings.quizLeaderboard(100), quizTitles: QUIZ_TITLES, race: rankings.raceLeaderboard(100), raceTitles: RACE_TITLES,
   bingo: rankings.partyLeaderboard('bingo', 100), bingoTitles: BINGO_TITLES, sketch: rankings.partyLeaderboard('sketch', 100), sketchTitles: SKETCH_TITLES,
   royale: rankings.partyLeaderboard('royale', 100), royaleTitles: ROYALE_TITLES,
-  ...Object.fromEntries(Object.keys(PARLOR_TITLES).flatMap(k => [[k, rankings.partyLeaderboard(k, 100)], [k + 'Titles', PARLOR_TITLES[k]]])), coop: rankings.coopLeaderboard(50), coopLevels: rankings.coopLevelRecords(require('./public/coop-shared.js').LEVELS.length), coopPlayers: rankings.coopPlayers(100), coopTitles: PARLOR_TITLES.coop, coopLevelNames: require('./public/coop-shared.js').LEVELS.map(l => l.name) }));
+  ...Object.fromEntries(Object.keys(PARLOR_TITLES).flatMap(k => [[k, rankings.partyLeaderboard(k, 100)], [k + 'Titles', PARLOR_TITLES[k]]])), coop: rankings.coopLeaderboard(50, CS_LEVELS.length), coopLevels: rankings.coopLevelRecords(CS_LEVELS.map(l => l.key)), coopPlayers: rankings.coopPlayers(100, CS_LEVELS.length), coopTitles: PARLOR_TITLES.coop, coopLevelNames: CS_LEVELS.map(l => l.name) }));
 app.get('/api/rank/:id', (req, res) => res.json(rankings.badge(String(req.params.id))));
 app.get('/game/:id', (req, res) => {
   const g = games.get(req.params.id);
