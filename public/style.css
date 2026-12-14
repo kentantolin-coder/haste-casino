@@ -1830,3 +1830,38 @@ body[data-cards="huge"] { --cs: 1.2; }
 .qz-table tr.me td { background: #ffd23f14; }
 @media (max-width: 760px) { .co-race { top: auto; bottom: 150px; right: 6px; width: 170px; font-size: 11px; } .co-game.watching .co-race { bottom: 10px; } }
 .lb-sub { margin: 18px 0 6px; font-size: 16px; color: #ffe2a0; }
+
+/* ---- Coil Clash ---- */
+.art-coil { background: radial-gradient(circle at 40% 40%, #7bd35a, #0d5c3a 60%, #04140c); }
+.cl-main { flex: 1; display: flex; min-height: 0; }
+.cl-lobby, .cl-final { display: grid; grid-template-columns: 1fr 380px; gap: 18px; width: 100%; max-width: 1180px; margin: 0 auto; padding: 18px 14px 40px; align-content: start; }
+.cl-lobby > .glass, .cl-final > .glass { padding: 20px; }
+.cl-lobby h3, .cl-final h3 { font-family: var(--display); color: var(--bolt); margin: 16px 0 8px; font-size: 15px; }
+.cl-lobby-side #startBtn, .cl-lobby-side #clLobbyBtn { margin-top: 12px; }
+.cl-opts { display: flex; gap: 8px; flex-wrap: wrap; }
+.cl-opts .btn.on { box-shadow: 0 0 0 2px var(--bolt); color: var(--bolt); }
+.cl-you { margin: 14px 0; }
+.cl-final .lb-table { width: 100%; }
+.cl-game { position: relative; width: 100%; height: calc(100vh - 64px); height: calc(100dvh - 64px); overflow: hidden; user-select: none; -webkit-user-select: none; }
+.cl-game canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+.cl-hud { position: absolute; left: 12px; top: 10px; display: flex; gap: 8px; pointer-events: none; }
+.cl-stat { background: #000a; border: 1px solid #ffffff22; border-radius: 12px; padding: 6px 12px; text-align: center; min-width: 64px; }
+.cl-stat b { display: block; font-size: 20px; color: var(--bolt); } .cl-stat small { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 1px; }
+.cl-board { position: absolute; right: 12px; top: 10px; width: 200px; background: #000a; border: 1px solid #ffffff22; border-radius: 12px; padding: 8px 10px; font-size: 13px; pointer-events: none; }
+.cl-board h4 { margin: 0 0 4px; font-size: 13px; color: var(--bolt); }
+.cl-board div { display: flex; justify-content: space-between; gap: 6px; } .cl-board div span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-board .me { color: #ffe28a; font-weight: 700; }
+.cl-feed { position: absolute; left: 12px; top: 74px; font-size: 13px; pointer-events: none; display: flex; flex-direction: column; gap: 3px; }
+.cl-feed div { background: #0008; padding: 3px 8px; border-radius: 8px; animation: fadein .3s; } .cl-feed div.me { background: #e9b44c44; }
+.cl-dead { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); background: #000c; border: 1px solid #ff5a5f88; border-radius: 16px; padding: 16px 26px; text-align: center; pointer-events: none; }
+.cl-dead h2 { margin: 0 0 4px; } .cl-dead p { margin: 0; color: var(--muted); }
+.cl-boost { position: absolute; left: 18px; bottom: 18px; width: 74px; height: 74px; border-radius: 50%; border: 2px solid #ffd23f; background: #000a; color: #ffd23f; font-size: 30px; display: none; touch-action: none; }
+.cl-boost.on { background: #ffd23f55; }
+.cl-end { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); }
+@media (pointer: coarse), (max-width: 760px) { .cl-boost { display: block; } }
+@media (max-width: 860px) {
+  .cl-lobby, .cl-final { grid-template-columns: 1fr; }
+  .cl-board { width: 150px; font-size: 11.5px; } .cl-stat b { font-size: 16px; } .cl-stat { min-width: 52px; padding: 4px 8px; }
+  .cl-end { bottom: auto; top: 64px; left: auto; right: 12px; transform: none; font-size: 12px; }
+  .cl-feed { font-size: 11.5px; top: 62px; }
+}

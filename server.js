@@ -14,6 +14,7 @@ const { QuizGame } = require('./lib/quiz');
 const { RaceTable } = require('./lib/race');
 const { RoyaleGame } = require('./lib/royale');
 const { CoopGame } = require('./lib/coop');
+const { CoilGame } = require('./lib/coil');
 const { ParlorGame, MODES: PARLOR_MODES, makeParlor } = require('./lib/parlor');
 require('./lib/teamgames');
 require('./lib/bot-brains'); // bots for the games without their own // adds the team games to the party game list
@@ -45,8 +46,9 @@ const isRoyale = g => g instanceof RoyaleGame;
 const isParlor = g => g instanceof ParlorGame;
 const isDice = g => g instanceof DiceGame;
 const isCoop = g => g instanceof CoopGame;
-const isParty = g => isQuiz(g) || isRace(g) || isBingo(g) || isSketch(g) || isRoyale(g) || isParlor(g) || isDice(g) || isCoop(g);
-const PAGES = { quiz: 'quiz.html', race: 'race.html', bingo: 'bingo.html', sketch: 'sketch.html', royale: 'royale.html', dice: 'dice.html', coop: 'coop.html',
+const isCoil = g => g instanceof CoilGame;
+const isParty = g => isQuiz(g) || isRace(g) || isBingo(g) || isSketch(g) || isRoyale(g) || isParlor(g) || isDice(g) || isCoop(g) || isCoil(g);
+const PAGES = { quiz: 'quiz.html', race: 'race.html', bingo: 'bingo.html', sketch: 'sketch.html', royale: 'royale.html', dice: 'dice.html', coop: 'coop.html', coil: 'coil.html',
   ...Object.fromEntries(Object.keys(PARLOR_MODES).map(k => [k, 'parlor.html'])) };
 
 app.post('/api/create', (req, res) => {
@@ -73,6 +75,8 @@ app.post('/api/create', (req, res) => {
     g = new RoyaleGame(id, hostId, { length: req.body.length, order: req.body.order });
   } else if (PARLOR_MODES[type]) {
     g = makeParlor(type, id, hostId);
+  } else if (type === 'coil') {
+    g = new CoilGame(id, hostId);
   } else if (type === 'coop') {
     g = new CoopGame(id, hostId);
   } else if (type === 'dice') {
@@ -98,7 +102,7 @@ app.get('/api/quiz/:id/info', (req, res) => {
   const g = games.get(req.params.id);
   if (!g || !isParty(g)) return res.status(404).json({ error: 'not found' });
   const p = String(req.query.p || '');
-  res.json({ type: g.type, title: g.title || { race: 'Hero Dash', bingo: 'Bingo Hall', sketch: 'Sketch Clash', royale: 'Party Royale', coop: 'Better Together' }[g.type], isHost: p === g.hostId, joined: !!g.players[p], count: Object.keys(g.players).length, max: g.settings.maxPlayers, phase: g.phase });
+  res.json({ type: g.type, title: g.title || { race: 'Hero Dash', bingo: 'Bingo Hall', sketch: 'Sketch Clash', royale: 'Party Royale', coop: 'Better Together', coil: 'Coil Clash' }[g.type], isHost: p === g.hostId, joined: !!g.players[p], count: Object.keys(g.players).length, max: g.settings.maxPlayers, phase: g.phase });
 });
 // Quiz pictures. The random picture id is only sent out once its question is shown.
 app.get('/quiz-img/:gid/:img', (req, res) => {
@@ -165,7 +169,7 @@ function broadcast(g) {
     let badges = null;
     if ((g.phase === 'final' || g.phase === 'results') && g.result) {
       badges = {};
-      for (const st of g.result.standings) badges[g.pub(st.id)] = { ...rankings.partyBadge(kind, st.id), promoted: (g.promoted || {})[st.id] || null };
+      for (const st of g.result.standings) if (!String(st.id).startsWith('bot:')) badges[g.pub(st.id)] = { ...rankings.partyBadge(kind, st.id), promoted: (g.promoted || {})[st.id] || null };
     }
     for (const sid of room) {
       const sock = io.sockets.sockets.get(sid);
@@ -190,7 +194,7 @@ function broadcast(g) {
 }
 
 // Run due timers (turn clocks, dealing, dealer draws, pauses) for every table.
-setInterval(() => { for (const g of games.values()) if (g.tick()) broadcast(g); }, 200);
+setInterval(() => { for (const g of games.values()) if (!(isCoil(g) && g.phase === 'play') && g.tick()) broadcast(g); }, 200);
 // Stream racers' positions while a race runs (volatile: a dropped update is simply replaced by the next).
 setInterval(() => {
   for (const g of games.values()) {
@@ -221,6 +225,24 @@ setInterval(() => {
     coopEvents(g);
   }
 }, 100);
+// Coil Clash: the arena moves 20 times a second; each browser gets what's near its coil 10 times a second
+let coilFrame = 0;
+setInterval(() => {
+  coilFrame++;
+  for (const g of games.values()) {
+    if (!isCoil(g) || g.phase !== 'play') continue;
+    if (g.tick()) broadcast(g);
+    if (g.events.length) { io.to(g.id).emit('cl:ev', g.events); g.events = []; }
+    if (g.phase !== 'play') continue;
+    if (coilFrame % 2) continue;
+    for (const sid of io.sockets.adapter.rooms.get(g.id) || []) {
+      const sock = io.sockets.sockets.get(sid);
+      if (sock) sock.volatile.emit('cl:s', g.snapshotFor(sock.data.playerId, sock.data.vw, sock.data.vh));
+    }
+    // the race board changes all the time: refresh it twice a second
+    if (coilFrame % 10 === 0) broadcast(g);
+  }
+}, 50);
 // in-race events go to whoever is looking at that duo
 function coopEvents(g) {
   if (!g.events.length) return;
@@ -324,6 +346,10 @@ io.on('connection', socket => {
   socket.on('co:respawn', () => coop(g => g.respawnMe(pid())));
   socket.on('co:ping', kind => coop(g => g.ping(pid(), String(kind || ''))));
   socket.on('co:role', d => run(g => (isCoop(g) ? g.setRole(pid(), String((d && d.role) || d || ''), d && d.duo) : null)));
+  socket.on('cl:steer', d => { if (game && isCoil(game)) game.steer(pid(), d); });
+  socket.on('cl:view', d => { if (d && typeof d === 'object') { socket.data.vw = Math.max(320, Math.min(2600, Number(d.w) || 1500)); socket.data.vh = Math.max(320, Math.min(2000, Number(d.h) || 1100)); } });
+  socket.on('cl:settings', st => run(host(g => (isCoil(g) ? g.setSettings(st || {}) : null))));
+  socket.on('cl:lobby', () => run(host(g => (isCoil(g) ? g.toLobby() : null))));
   socket.on('co:watch', k => run(g => (isCoop(g) ? g.setWatch(pid(), k) : null)));
   socket.on('co:shuffle', () => run(host(g => (isCoop(g) ? g.shuffle() : null))));
   socket.on('co:settings', st => run(host(g => (isCoop(g) ? g.setSettings(st || {}) : null))));

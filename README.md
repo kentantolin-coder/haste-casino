@@ -140,6 +140,16 @@ practice: that still counts for stars and level records, but not for full runs.
 Each browser moves its own hero (so jumping feels instant) and the server runs each duo's world: switches, gates,
 crates, seeds, the ink, deaths and the door.
 
+## Coil Clash
+
+A snake arena for up to 30 players and bots. Everyone steers a coil of casino chips around a round felt arena.
+
+- **Steer** with the mouse or a finger (or arrow keys / A and D). **Boost** by holding the mouse button, Space or W, or the ⚡ button on phones. Boosting burns length and leaves pellets behind.
+- Eat glowing pellets to grow. If your head touches another coil or the arena wall, you burst into pellets and come back 3 seconds later.
+- Matches last 3, 5 or 8 minutes. The longest length you reached decides the standings; take-downs break ties.
+- The server runs the arena 20 times a second and sends each browser only what's near it, 10 times a second.
+- Results go into the Hall of Fame (`/leaderboard#coil`), with titles from Wiggler to World Eater.
+
 ## Sketch Clash
 - The artist picks one of three words and draws it with the brush, fill bucket, eraser, 14 colours and 4 sizes
   (Ctrl+Z to undo). Everyone else types guesses. A close guess gets a "so close" nudge that only you see.
@@ -262,6 +272,7 @@ the browser sends has a handler on the server.
 - `lib/bank.js`: Lucky 9, Blackjack and Baccarat engine (player vs house)
 - `lib/rankings.js`: MMR, tiers and leaderboard
 - `lib/quiz.js`: Quiz Battle engine (questions, timing, scoring)
+- `lib/coil.js`, `public/coil.js`: Coil Clash (server arena and bots; browser drawing and controls)
 - `lib/race.js`, `lib/bingo.js`, `lib/sketch.js`, `lib/royale.js`: Hero Dash, Bingo Hall, Sketch Clash and Party Royale engines
 - `lib/sketch-words.js`: the extra Sketch Clash words, by theme
 - `lib/parlor.js`, `lib/parlor-content.js`: the six talk-and-vote games, with their words, questions and prompts
