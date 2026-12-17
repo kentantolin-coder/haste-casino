@@ -19,7 +19,7 @@ Play chips only. There is no real money anywhere in the app.
   gets their own card, and the first to complete the pattern and shout BINGO wins the round.
 - **Party Royale**: a knockout tournament of real-time mini-games for up to 30 players. Every round sends some players
   home until the last few fight for the crown on a shrinking platform.
-- **Better Together**: a co-op platformer for duos, twelve levels with two boss fights, up to 15 duos racing at once (see below).
+- **Better Together**: a co-op platformer for duos, fifteen levels with a boss after every two and power-ups, up to 15 duos racing at once (see below).
 - **Sketch Clash**: draw and guess for up to 30 players. Each turn one player draws a secret word and everyone else
   races to guess it in the chat.
 - **Talk-and-vote party games**, best with everyone on a call or in one room:
@@ -121,17 +121,27 @@ A cozy co-op platformer for duos. In each duo one player is one hero and the oth
 Either can stand still and let the other jump on their head. Gates stay open while their switches are pressed.
 Thorns, deep falls and the ink send you back to the last 🚩. A level is over when both heroes are in the door.
 
-**Twelve levels, getting harder:** First Light, Bramble Bridges, The Rising Ink, Mossy Locks, Crumble Cascade,
-**👹 The Bramble King**, The Ink Well, Drop Zone, Night Garden, Thornstorm, The Last Light and **👹 The Ink Leviathan**.
+**Fifteen levels, getting harder, with a boss after every two:** First Light, Bramble Bridges, **👹 The Pebble Golem**,
+The Rising Ink, Mossy Locks, **👹 The Bramble King**, Crumble Cascade, The Ink Well, **👹 The Crumble Crab**, Drop Zone,
+Night Garden, **👹 The Gloom Wraith**, Thornstorm, The Last Light and **👹 The Ink Leviathan**.
 - Later levels are less forgiving: crumbly floors drop sooner, gates shut sooner and the ink rises faster.
-- The ink levels (3, 7 and 11) are climbs with ink rising from below. In Drop Zone, Night Garden and Thornstorm the
+- The ink levels (4, 8 and 14) are climbs with ink rising from below. In Drop Zone, Night Garden and Thornstorm the
   **Gloom**, a wall of dark, chases you in from the left, faster each level. On both, any fall sends you both back to the flag.
 - A red edge and a heartbeat warn you when the ink, the Gloom or an attack is close.
 
+**Power-ups** float in every level and come back 25 seconds after someone takes one. Holding a new one replaces the old:
+⭐ Starlight (8 s: thorns, spikes, attacks and the Gloom can't hurt you; falls and ink still can), 🪶 Feather (15 s of much
+higher jumps, enough to clear a 3-tile wall alone), 👟 Swift Boots (15 s of much faster running) and 🫧 Bubble (saves you
+from one hit). A fall loses your power-up.
+
 **Boss fights:** the boss attacks, then rests. Red shadows show where its next attack lands.
+- **The Pebble Golem** (level 3): falling rocks. Both of you on the two switches while it rests. Two strikes.
 - **The Bramble King** (level 6): thorn spikes (jump them or step aside) and lashing vines. While he's worn out, both
   of you on the two gold switches at once strike him. Three strikes, and each one makes him fiercer.
-- **The Ink Leviathan** (level 12): the tide floods the floor (climb to the high boards when the dashed line appears)
+- **The Crumble Crab** (level 9): spikes and claws; the crate and both of you on its three switches, and each strike
+  knocks the crate back.
+- **The Gloom Wraith** (level 12): fast shadows and spikes; one switch is on the floor and one up on the middle board.
+- **The Ink Leviathan** (level 15, the finale): the tide floods the floor (climb to the high boards when the dashed line appears)
   while it spits ink. While it rests, it takes the crate and both of you on its three switches, and every strike
   knocks the crate back to where it started.
 
@@ -143,8 +153,8 @@ minutes) runs out. Duos are ranked by finishing time, then by levels cleared.
 
 **Ranking:** each level gives up to 3 ★: one for clearing it, one for beating its par time, one for no falls. A
 player's best stars on each level add up to their title (Stranger → Pal → Partner → Sidekick → Dynamic Duo → Soul
-Partners → Better Together at 36 ★). The Hall of Fame tab shows the top players by stars, the fastest full runs (all
-twelve levels from level 1) and the three fastest duos on every level. The host can start from a later level for
+Partners → Better Together at 45 ★). The Hall of Fame tab shows the top players by stars, the fastest full runs (all
+fifteen levels from level 1) and the three fastest duos on every level. The host can start from a later level for
 practice: that still counts for stars and level records, but not for full runs.
 
 Each browser moves its own hero (so jumping feels instant) and the server runs each duo's world: switches, gates,

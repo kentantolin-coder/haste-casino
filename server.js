@@ -344,6 +344,7 @@ io.on('connection', socket => {
   const coop = fn => { if (!game || !isCoop(game)) return; fn(game); coopEvents(game); };
   socket.on('co:power', () => coop(g => g.power(pid())));
   socket.on('co:die', () => coop(g => g.die(pid())));
+  socket.on('co:pop', () => coop(g => g.pop(pid())));
   socket.on('co:respawn', () => coop(g => g.respawnMe(pid())));
   socket.on('co:ping', kind => coop(g => g.ping(pid(), String(kind || ''))));
   socket.on('co:role', d => run(g => (isCoop(g) ? g.setRole(pid(), String((d && d.role) || d || ''), d && d.duo) : null)));

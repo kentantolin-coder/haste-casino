@@ -450,32 +450,69 @@ WALK.b1 = R => { // BOSS: The Bramble King
   until(() => g.phase === 'clear', 30, 'bramble clear');
 };
 
+// Lumo takes the crate to its switch: from whichever side Lumo is on, then put it down facing the switch
+function crateStep(R, plate, row, lvl = 'floor') {
+  const { run: g, me, cx, power } = R, c = g.crates[0];
+  if (!c.by && Math.round(c.x / T) === plate && Math.abs(c.y - row * T) < 2) return null;
+  if (c.by === 'lumo') {
+    const from = cx('lumo') > (plate + 0.5) * T ? plate + 1 : plate - 1, face = from > plate ? -1 : 1;
+    if (Math.abs(cx('lumo') - (from + 0.5) * T) < 6 && me.lumo.ground) {
+      if (me.lumo.face === face) return { act: () => { R.stop('lumo'); power('lumo'); } };
+      return { act: () => { R.input.lumo = { r: face > 0, l: face < 0 }; } };
+    }
+    return { tx: from, lvl };
+  }
+  const ctx = Math.round(c.x / T), side = cx('lumo') > c.x + T / 2 ? ctx + 1 : ctx - 1;
+  if (Math.abs(cx('lumo') - (side + 0.5) * T) < 10 && me.lumo.ground) return { act: () => { R.stop('lumo'); power('lumo'); } };
+  return { tx: side, lvl };
+}
+
 WALK.b2 = R => { // BOSS: The Ink Leviathan
-  const { run: g, me, until, cx, power, goAll } = R;
-  const crate = () => g.crates[0], onPlate = () => !crate().by && Math.round(crate().x / T) === 12 && Math.abs(crate().y - 16 * T) < 2;
-  const lumoPlate = 23, fenPlate = 34;
+  const { run: g, until, goAll } = R;
   bossFight(R, {
     levels: { floor: 17, low: 15, high: 13 }, ledge: 5,
     boards: { low: [[9, 12], [18, 22], [27, 31]], high: [[10, 14], [20, 24], [30, 34]] },
-    target: (r, bs, plan) => {
+    target: (r, bs) => {
       const calm = bs.st === 'tired' || bs.st === 'intro';
-      if (r === 'lumo' && calm && !onPlate()) {
-        if (crate().by === 'lumo') {
-          if (Math.abs(cx('lumo') - 11.5 * T) < 3 && me.lumo.ground && Math.abs(me.lumo.vx) < 1 && me.lumo.face === 1) return { act: () => power('lumo') };
-          if (Math.abs(cx('lumo') - 11.5 * T) < 3 && me.lumo.ground) return { act: () => { R.input.lumo = { r: true }; } };
-          return { tx: 11, lvl: 'floor' };
-        }
-        const ctx = Math.round(crate().x / T);
-        if (Math.abs(cx('lumo') - (ctx + 1.5) * T) < 10 && me.lumo.ground) return { act: () => { R.stop('lumo'); power('lumo'); } };
-        return { tx: ctx + 1, lvl: 'floor' };
-      }
-      if (bs.st === 'tired') return { tx: r === 'lumo' ? lumoPlate : fenPlate, lvl: 'floor' };
-      if (bs.st === 'intro') return { tx: r === 'lumo' ? 22 : 32, lvl: 'high' };
+      if (r === 'lumo' && calm) { const c = crateStep(R, 12, 16); if (c) return c; }
+      if (bs.st === 'tired') return { tx: r === 'lumo' ? 23 : 34, lvl: 'floor' };
       return { tx: r === 'lumo' ? 22 : 32, lvl: 'high' };
     },
   });
   goAll({ lumo: 41, fen: 42 });
   until(() => g.phase === 'clear', 30, 'leviathan clear');
+};
+
+WALK.b3 = R => { // BOSS: The Pebble Golem
+  const { run: g, goAll, until } = R;
+  const plates = { lumo: 9, fen: 26 }, home = { lumo: 11, fen: 24 };
+  bossFight(R, { levels: { floor: 13 }, boards: {}, target: (r, bs) => ({ tx: bs.st === 'tired' ? plates[r] : home[r], lvl: 'floor' }) });
+  goAll({ lumo: 31, fen: 32 });
+  until(() => g.phase === 'clear', 30, 'golem clear');
+};
+
+WALK.b4 = R => { // BOSS: The Crumble Crab
+  const { run: g, goAll, until } = R;
+  bossFight(R, {
+    levels: { floor: 13 }, boards: {},
+    target: (r, bs) => {
+      if (r === 'lumo' && (bs.st === 'tired' || bs.st === 'intro')) { const c = crateStep(R, 10, 12); if (c) return c; }
+      if (bs.st === 'tired') return { tx: r === 'lumo' ? 21 : 32, lvl: 'floor' };
+      return { tx: r === 'lumo' ? 20 : 30, lvl: 'floor' };
+    },
+  });
+  goAll({ lumo: 39, fen: 40 });
+  until(() => g.phase === 'clear', 30, 'crab clear');
+};
+
+WALK.b5 = R => { // BOSS: The Gloom Wraith
+  const { run: g, goAll, until } = R;
+  bossFight(R, {
+    levels: { floor: 13, low: 11 }, boards: { low: [[15, 18], [20, 24], [27, 30]] },
+    target: (r, bs) => (r === 'lumo' ? { tx: bs.st === 'tired' ? 10 : 12, lvl: 'floor' } : { tx: 22, lvl: 'low' }),
+  });
+  goAll({ lumo: 39, fen: 40 });
+  until(() => g.phase === 'clear', 30, 'wraith clear');
 };
 
 // the whole adventure, or one level with COOP_LEVEL=n (1-based) while building levels
@@ -581,6 +618,35 @@ WALK.b2 = R => { // BOSS: The Ink Leviathan
   assert.strictEqual(b.boss.st, 'attack'); assert.strictEqual(b.boss.ph, 1, 'it gets fiercer');
   assert.ok(!b.positions().o.D, 'the den stays shut');
   console.log('coop gloom and bosses ok');
+
+  // power-ups: touch one to get it; it comes back later; the bubble pops instead of you; a death loses it
+  g.toLobby(); g.toLobby(); g.setSettings({ start: 0 }); g.start();
+  const pr = g.run, it = pr.lv.items[0], at = { x: it.tx * T + 6, y: it.ty * T + 2 };
+  g.events = [];
+  g.move('f', { ...at, n: pr.pos.fen.n }); now += 100; g.tick();
+  const ev = g.events.find(e => e.k === 'powerup');
+  assert.ok(ev && ev.role === 'fen' && ev.kind === it.kind, 'Fen picks it up');
+  assert.deepStrictEqual(pr.positions().it, [it.id], 'it is gone for now');
+  assert.strictEqual(pr.positions().pw.fen[0], it.kind);
+  now += CS.ITEM_BACK_MS + 100; g.move('f', { x: 3 * T, y: 11 * T - P.H, n: pr.pos.fen.n }); g.tick();
+  assert.ok(!pr.positions().it, 'and comes back');
+  assert.ok(!(pr.positions().pw || {}).fen, 'timed power-ups run out');
+  pr.buff.lumo = { kind: 'bubble', until: 0 };
+  g.events = []; g.pop('h');
+  assert.ok(g.events.some(e => e.k === 'pop') && !pr.buff.lumo, 'the bubble pops');
+  g.pop('h'); assert.ok(!g.events.filter(e => e.k === 'pop')[1], 'only once');
+  pr.buff.fen = { kind: 'swift', until: now + 5000 };
+  g.die('f'); assert.ok(!pr.buff.fen, 'a fall loses your power-up');
+  // the physics: a feather jumps higher, boots run faster
+  const lv0 = CS.parse(0), W0 = CS.world(lv0);
+  const jumpTop = mul => { const pl = CS.fresh(3 * T, 12 * T - P.H); pl.jumpMul = mul; let top = pl.y; for (let f = 0; f < 90; f++) { CS.step(pl, { j: true, jp: f === 0 }, W0, 1 / 60); top = Math.min(top, pl.y); } return 12 * T - P.H - top; };
+  assert.ok(jumpTop(CS.MODS.feather.jump) > 3 * T + 6, 'a feather clears a 3-tile wall alone: ' + jumpTop(CS.MODS.feather.jump));
+  const runFar = mul => { const pl = CS.fresh(3 * T, 12 * T - P.H); pl.runMul = mul; for (let f = 0; f < 30; f++) CS.step(pl, { r: true }, W0, 1 / 60); return pl.x - 3 * T; };
+  assert.ok(runFar(CS.MODS.swift.run) > runFar(1) * 1.3, 'boots run faster');
+  // every level has its power-ups, and every boss arena has one
+  assert.ok(CS.LEVELS.every((l, i) => CS.parse(i).items.length > 0));
+  assert.deepStrictEqual(CS.LEVELS.map((l, i) => !!l.boss), CS.LEVELS.map((l, i) => i % 3 === 2), 'a boss after every two levels');
+  console.log('coop power-ups ok');
 }
 
 // ---- 30 players: 15 duos race, each in its own world, and the results rank them
